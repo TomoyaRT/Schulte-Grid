@@ -204,9 +204,10 @@
     if (el.rTotal) el.rTotal.textContent = state.total;
     const maxMs = Math.max(1, ...summary.splits.map((s) => s.ms));
     el.rChart.replaceChildren(
-      ...summary.splits.map((s) => {
+      ...summary.splits.map((s, idx) => {
         const bar = document.createElement('div');
         bar.className = 'split-bar';
+        bar.style.setProperty('--i', idx); // 結算時長條依序長出
         if (summary.slowest && s.number === summary.slowest.number) bar.classList.add('slowest');
         else if (summary.fastest && s.number === summary.fastest.number) bar.classList.add('fastest');
         bar.style.height = `${Math.max(8, Math.round((s.ms / maxMs) * 100))}%`;
@@ -260,7 +261,7 @@
     resultTimerId = 0;
     clearTimeout(revealTimerId);
     revealTimerId = 0;
-    el.board.classList.remove('reveal');
+    el.board.classList.remove('reveal', 'finished');
     if (el.result && el.result.open && typeof el.result.close === 'function') {
       el.result.close('restart');
     }
@@ -373,6 +374,8 @@
 
     if (result === 'finished') {
       cancelAnimationFrame(rafId);
+      setSpeed(0);
+      el.board.classList.add('finished'); // 完賽收尾光波，接著淡入結算彈窗
       playFeedback('finish');
       el.next.textContent = '✓';
       el.time.textContent = L.formatTime(L.elapsed(state, now));

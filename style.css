@@ -382,6 +382,37 @@ html, body {
   text-align: center;
 }
 .result::backdrop { background: rgb(0 0 0 / .45); }
+
+/* 過場：完賽收尾光波 → 結算彈窗上浮淡入 → 評級徽章彈出 → 長條圖依序長出 */
+.board.finished { animation: finish-wave .6s ease-out; }
+@keyframes finish-wave {
+  0%   { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ok) 55%, transparent); }
+  100% { box-shadow: 0 0 0 18px color-mix(in srgb, var(--ok) 0%, transparent); }
+}
+.result[open] { animation: dialog-in .34s cubic-bezier(.2, .8, .3, 1); }
+.result[open]::backdrop { animation: backdrop-in .3s ease-out; }
+.result[open] .rating-badge { animation: badge-pop .4s cubic-bezier(.3, 1.4, .5, 1) .12s both; }
+.result[open] .split-bar {
+  transform-origin: bottom;
+  animation: bar-grow .38s cubic-bezier(.2, .8, .3, 1) both;
+  animation-delay: calc(160ms + var(--i, 0) * 14ms);
+}
+@keyframes dialog-in {
+  from { opacity: 0; transform: translateY(14px) scale(.96); }
+  to   { opacity: 1; transform: none; }
+}
+@keyframes backdrop-in {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+@keyframes badge-pop {
+  from { opacity: 0; transform: scale(.6); }
+  to   { opacity: 1; transform: scale(1); }
+}
+@keyframes bar-grow {
+  from { transform: scaleY(0); }
+  to   { transform: scaleY(1); }
+}
 .result h2 { margin: 0 0 6px; }
 .result .big { font-size: 2.2rem; font-weight: 800; margin: 6px 0 10px; font-variant-numeric: tabular-nums; }
 .result ul { list-style: none; padding: 0; margin: 0 0 14px; line-height: 1.8; text-align: left; font-size: .92rem; }
@@ -435,6 +466,8 @@ html, body {
   .board .cell.flash-ok.fx-1, .board .cell.flash-ok.fx-2, .board .cell.flash-ok.fx-3 { animation-duration: .01s; }
   .board .cell.flash-ok.fx-2::after, .board .cell.flash-ok.fx-3::after { display: none; }
   .board, .board[data-speed="3"], .progress-track[data-speed="3"] .progress-fill { animation: none; transition: none; }
+  .board.finished, .result[open], .result[open]::backdrop,
+  .result[open] .rating-badge, .result[open] .split-bar { animation: none; }
   .cover, .cover.gone { transition: none; }
   .cover-title { animation: none; }
 }
