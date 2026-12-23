@@ -175,6 +175,38 @@
     return sum / list.length;
   }
 
+  /**
+   * 進度音效階段（0..3）：依已完成比例分四段，最後一段是「快完成了」的衝刺段。
+   *   0：起步（<25%）、1：加速（<50%）、2：升溫（<80%）、3：衝刺（≥80%）
+   */
+  function soundStage(completed, total) {
+    if (!(total > 0)) return 0;
+    const r = Math.min(1, Math.max(0, completed / total));
+    if (r >= 0.8) return 3;
+    if (r >= 0.5) return 2;
+    if (r >= 0.25) return 1;
+    return 0;
+  }
+
+  /** 速度分級門檻（毫秒，最近幾步的平均單步耗時） */
+  const SPEED_THRESHOLDS = [850, 600, 420]; // ≤850 順暢、≤600 快速、≤420 極速
+
+  /**
+   * 點擊速度等級（0..3）：取最近 window 步（不含起點 1）的平均耗時。
+   * 步數不足 2 時一律回傳 0，避免剛開局一兩下就跳級。
+   */
+  function speedTier(splits, window = 3) {
+    if (!Array.isArray(splits)) return 0;
+    const steps = splits.slice(1).slice(-window);
+    if (steps.length < 2) return 0;
+    const avg = steps.reduce((a, b) => a + b, 0) / steps.length;
+    let tier = 0;
+    for (const limit of SPEED_THRESHOLDS) {
+      if (avg <= limit) tier += 1;
+    }
+    return tier;
+  }
+
   /** 毫秒格式化成「12.34」秒 */
   function formatTime(ms) {
     return (Math.max(0, ms) / 1000).toFixed(2);
@@ -194,6 +226,8 @@
     summarize,
     addHistory,
     historyAverage,
+    soundStage,
+    speedTier,
     formatTime,
   };
 });

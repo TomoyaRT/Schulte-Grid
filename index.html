@@ -12,7 +12,7 @@
       <div class="top-row">
         <div>
           <h1>舒爾特方格</h1>
-          <p class="sub">盯住中央，用餘光依序找出 1 → <span id="total">25</span></p>
+          <p class="sub">用餘光依序找出 1 → <span id="total">25</span></p>
         </div>
         <button id="themeBtn" class="btn ghost" type="button" aria-label="切換顯示主題" title="切換顯示主題">主題：自動</button>
       </div>
@@ -43,7 +43,11 @@
 
     <section class="board-wrap">
       <div id="board" class="board" role="grid" aria-label="舒爾特方格盤面"></div>
-      <div id="fixation" class="fixation" aria-hidden="true"></div>
+      <button id="cover" class="cover" type="button" aria-describedby="coverSub">
+        <span class="cover-title">點擊開始</span>
+        <span class="cover-sub" id="coverSub">數字位置已重新洗牌，揭開後從 1 依序點到最後</span>
+        <span class="cover-key">或按 Space / Enter</span>
+      </button>
     </section>
 
     <section class="controls">
@@ -58,12 +62,11 @@
         </select>
       </label>
       <label class="opt"><input type="checkbox" id="hard" /> 困難模式（點對不變色）</label>
-      <label class="opt"><input type="checkbox" id="showFix" checked /> 中央注視點</label>
       <label class="opt"><input type="checkbox" id="hideNext" /> 隱藏「下一個」</label>
       <label class="opt"><input type="checkbox" id="sound" checked /> 音效回饋</label>
     </section>
 
-    <p class="hint" id="hint" role="status" aria-live="polite">點下 1 開始計時，點到最後一個停止（按 R 可快速重開）。</p>
+    <p class="hint" id="hint" role="status" aria-live="polite">點擊盤面揭開數字，點下 1 開始計時，點到最後一個停止（按 R 可快速重開）。</p>
 
     <details id="historyPanel" class="history">
       <summary id="historySummary">近期紀錄（尚無成績）</summary>
