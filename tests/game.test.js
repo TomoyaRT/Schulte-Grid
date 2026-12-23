@@ -228,10 +228,13 @@ function createHarness(initialStorage = {}) {
     }
     resume() { this.state = 'running'; }
     createOscillator() {
-      const tone = { type: '', freq: 0 };
+      const tone = { type: '', freq: 0, glideFrom: 0 };
       return {
         set type(v) { tone.type = v; },
-        frequency: { setValueAtTime(f) { tone.freq = f; } },
+        frequency: {
+          setValueAtTime(f) { tone.freq = f; },
+          exponentialRampToValueAtTime(f) { tone.glideFrom = tone.freq; tone.freq = f; },
+        },
         connect() {},
         start() { audioTones.push(tone); },
         stop() {},
@@ -423,6 +426,28 @@ test('剛完賽 250ms 內立刻按重新開始，舊的結算彈窗不會誤跳�
   h.flushTimers(300);
   assert.equal(h.el.result.open, false);
   assert.equal(h.el.result.modalShowCount, 0);
+});
+
+test('正確音效隨進度由低到高、能量層逐段疊加，衝刺段有上滑音', () => {
+  const h = createHarness();
+  const perPick = [];
+  for (let n = 1; n <= 24; n++) {
+    const before = h.audioTones.length;
+    h.clickNumber(n, 500);
+    perPick.push(h.audioTones.slice(before));
+  }
+  const mainFreqs = perPick.map((tones) => tones[0].freq);
+  for (let i = 1; i < mainFreqs.length; i++) {
+    assert.ok(mainFreqs[i] >= mainFreqs[i - 1], `第 ${i + 1} 格音高不應比前一格低`);
+  }
+  assert.ok(mainFreqs[23] > mainFreqs[0] * 3, '最後音高應明顯高於開頭（約兩個八度以上）');
+  // 層數：起步 1 層 → 衝刺 4 層
+  assert.equal(perPick[0].length, 1);
+  assert.equal(perPick[9].length, 2);
+  assert.equal(perPick[14].length, 3);
+  assert.equal(perPick[22].length, 4);
+  assert.ok(perPick[22][0].glideFrom > 0 && perPick[22][0].glideFrom < perPick[22][0].freq);
+  assert.equal(perPick[0][0].glideFrom, 0, '起步段不上滑');
 });
 
 test('設定切換、主題循環與重載持久化，以及 R 鍵快速重開', () => {

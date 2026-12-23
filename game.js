@@ -59,7 +59,7 @@
     }
   }
 
-  function playBeep(freq, durationSec, type, gainPeak, delaySec = 0) {
+  function playBeep(freq, durationSec, type, gainPeak, delaySec = 0, glideFrom = 0) {
     const ctx = ensureAudio();
     if (!ctx) return;
     try {
@@ -67,7 +67,13 @@
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.type = type;
-      osc.frequency.setValueAtTime(freq, now);
+      if (glideFrom > 0) {
+        // 衝刺段：從略低音高快速上滑到目標音，製造「往上衝」的感覺
+        osc.frequency.setValueAtTime(glideFrom, now);
+        osc.frequency.exponentialRampToValueAtTime(freq, now + Math.min(0.045, durationSec * 0.6));
+      } else {
+        osc.frequency.setValueAtTime(freq, now);
+      }
       gain.gain.setValueAtTime(0.0001, now);
       gain.gain.exponentialRampToValueAtTime(gainPeak, now + 0.008);
       gain.gain.exponentialRampToValueAtTime(0.0001, now + durationSec);
@@ -78,16 +84,59 @@
     } catch (_) { /* 瀏覽器限制或環境不支援時靜默忽略 */ }
   }
 
+  // 五聲音階（C 大調五聲，從 C4 往上約兩個半八度），每點對一格就往上爬一階
+  const PENTA = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24, 26, 28];
+  const BASE_HZ = 261.63;
+  function progressFreq(completed, total) {
+    const r = total > 1 ? (completed - 1) / (total - 1) : 1;
+    const idx = Math.round(Math.min(1, Math.max(0, r)) * (PENTA.length - 1));
+    return BASE_HZ * Math.pow(2, PENTA[idx] / 12);
+  }
+
+  /**
+   * 正確音效依進度分四階段疊加「能量層」：
+   *   0 起步：乾淨單音
+   *   1 加速：＋柔和五度和聲
+   *   2 升溫：主音轉亮（三角波）＋高八度泛音
+   *   3 衝刺：主音上滑＋低八度厚度，聲音最飽滿
+   */
+  function playProgressTone(completed, total) {
+    const f = progressFreq(completed, total);
+    const stage = L.soundStage(completed, total);
+    if (stage === 0) {
+      playBeep(f, 0.06, 'sine', 0.05);
+      return;
+    }
+    if (stage === 1) {
+      playBeep(f, 0.065, 'sine', 0.052);
+      playBeep(f * 1.5, 0.06, 'sine', 0.018);
+      return;
+    }
+    if (stage === 2) {
+      playBeep(f, 0.075, 'triangle', 0.055);
+      playBeep(f * 1.5, 0.07, 'sine', 0.022);
+      playBeep(f * 2, 0.06, 'sine', 0.012);
+      return;
+    }
+    playBeep(f, 0.09, 'triangle', 0.06, 0, f * 0.92);
+    playBeep(f * 1.5, 0.085, 'sine', 0.026, 0, f * 1.5 * 0.92);
+    playBeep(f * 2, 0.08, 'sine', 0.016);
+    playBeep(f * 0.5, 0.1, 'sine', 0.03);
+  }
+
   function playFeedback(kind) {
     if (kind === 'ok') {
-      const ratio = state ? state.splits.length / state.total : 0;
-      playBeep(560 + ratio * 240, 0.05, 'sine', 0.055);
+      if (state) playProgressTone(state.splits.length, state.total);
     } else if (kind === 'bad') {
       playBeep(175, 0.1, 'triangle', 0.075);
     } else if (kind === 'finish') {
+      // 完成：上行琶音收在高八度和弦，接續衝刺段的能量
       playBeep(523.25, 0.09, 'sine', 0.065, 0);
-      playBeep(659.25, 0.09, 'sine', 0.065, 0.08);
-      playBeep(783.99, 0.16, 'sine', 0.07, 0.16);
+      playBeep(659.25, 0.09, 'sine', 0.065, 0.07);
+      playBeep(783.99, 0.1, 'sine', 0.065, 0.14);
+      playBeep(1046.5, 0.32, 'triangle', 0.06, 0.21);
+      playBeep(523.25, 0.32, 'sine', 0.035, 0.21);
+      playBeep(783.99, 0.32, 'sine', 0.03, 0.21);
     }
   }
 
