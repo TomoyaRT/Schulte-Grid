@@ -532,6 +532,15 @@ test('click 備援可遊玩；pointerdown 後緊接的 click 不會重複計算'
   assert.equal(h.el.errors.textContent, '0', '跟隨的 click 不應被當成點錯');
 });
 
+test('觸控長按超過 1 秒後放開，click 仍不會重複計算', () => {
+  const h = createHarness();
+  h.clickNumber(1, 0);
+  h.clickNumber(5, 100); // 點錯一次
+  h.flushTimers(1500); // 長按 1.5 秒才放開
+  h.el.board.dispatch('click', { target: h.findCell(5) });
+  assert.equal(h.el.errors.textContent, '1');
+});
+
 test('多指觸控的非主要指標會被忽略', () => {
   const h = createHarness();
   h.clickNumber(1, 0);
