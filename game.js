@@ -240,6 +240,7 @@
 
   function reveal(fromKeyboard) {
     if (!veiled || !state || state.status !== 'ready') return;
+    ensureAudio(); // 在開局點擊手勢預熱音效，降低點下 1 時的冷啟動延遲
     setVeil(false);
     el.board.classList.add('reveal');
     clearTimeout(revealTimerId);
@@ -484,7 +485,15 @@
     if (THEMES.includes(s.theme)) theme = s.theme;
   }
 
-  el.restart.addEventListener('click', newGame);
+  el.restart.addEventListener('click', (e) => {
+    newGame();
+    // 滑鼠按「重新開始」後退焦，避免接著按 Space/Enter 又誤觸重開；鍵盤操作則把焦點移到遮罩
+    if (e && e.detail === 0) {
+      if (el.cover && typeof el.cover.focus === 'function') el.cover.focus({ preventScroll: true });
+    } else if (typeof el.restart.blur === 'function') {
+      el.restart.blur();
+    }
+  });
   if (el.cover) {
     // e.detail === 0 代表由鍵盤（Enter / Space）觸發的 click
     el.cover.addEventListener('click', (e) => reveal(e && e.detail === 0));

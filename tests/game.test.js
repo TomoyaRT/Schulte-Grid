@@ -67,6 +67,16 @@ class FakeElement {
     this.open = false;
     this.returnValue = '';
     this.options = [];
+    this.focused = false;
+    this.blurred = false;
+  }
+  focus() {
+    this.focused = true;
+    this.blurred = false;
+  }
+  blur() {
+    this.focused = false;
+    this.blurred = true;
   }
   get textContent() {
     return this._textContent;
@@ -562,6 +572,12 @@ test('遮罩中按 Space 可揭開；R 鍵重開後回到遮罩', () => {
   h.document.dispatch('keydown', { key: 'r' });
   assert.ok(h.el.board.classList.contains('veiled'));
   assert.equal(h.el.next.textContent, '1');
+
+  // 滑鼠按重新開始後按鈕應退焦（不干擾後續 Space/Enter 揭開）；鍵盤啟動則焦點移至遮罩
+  h.el.restart.dispatch('click', { detail: 1 });
+  assert.equal(h.el.restart.blurred, true);
+  h.el.restart.dispatch('click', { detail: 0 });
+  assert.equal(h.el.cover.focused, true);
 });
 
 test('點擊越快回饋越強：慢速維持原樣，連續快點升到極速，停頓或點錯退回', () => {
