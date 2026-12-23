@@ -10,10 +10,11 @@
   --ok: #2f9e66;
   --bad: #e5484d;
   --accent: #3b6ef5;
+  --warn: #d97706;
 }
 
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --bg: #12151c;
     --card: #1b1f29;
     --text: #e8ebf2;
@@ -23,6 +24,17 @@
     --done: #1a1e28;
     --done-text: #4b5264;
   }
+}
+
+:root[data-theme="dark"] {
+  --bg: #12151c;
+  --card: #1b1f29;
+  --text: #e8ebf2;
+  --muted: #9099aa;
+  --cell: #232836;
+  --cell-border: #343a4a;
+  --done: #1a1e28;
+  --done-text: #4b5264;
 }
 
 * { box-sizing: border-box; }
@@ -44,6 +56,12 @@ html, body {
   gap: 14px;
 }
 
+.top-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
 .top h1 { margin: 0; font-size: 1.6rem; }
 .top .sub { margin: 4px 0 0; color: var(--muted); font-size: .95rem; }
 
@@ -192,6 +210,15 @@ html, body {
   color: var(--text);
   font-weight: 500;
 }
+.btn.ghost {
+  background: var(--card);
+  color: var(--muted);
+  border: 1px solid var(--cell-border);
+  padding: 6px 10px;
+  font-size: .82rem;
+  white-space: nowrap;
+}
+.btn.ghost:hover { color: var(--text); }
 
 .dialog-actions {
   display: flex;
@@ -201,20 +228,95 @@ html, body {
 
 .hint { text-align: center; color: var(--muted); font-size: .85rem; margin: 0; }
 
+.history {
+  background: var(--card);
+  border: 1px solid var(--cell-border);
+  border-radius: 10px;
+  padding: 10px 14px;
+  font-size: .88rem;
+}
+.history summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-weight: 600;
+  user-select: none;
+}
+.history-list {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.history-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: var(--bg);
+  font-variant-numeric: tabular-nums;
+}
+.history-item .meta { color: var(--muted); font-size: .82rem; }
+.history-empty { color: var(--muted); text-align: center; padding: 6px 0; }
+
 .result {
   border: 0;
   border-radius: 14px;
   padding: 20px 24px;
   background: var(--card);
   color: var(--text);
-  min-width: 260px;
+  min-width: min(320px, 90vw);
+  max-width: 420px;
   text-align: center;
 }
 .result::backdrop { background: rgb(0 0 0 / .45); }
-.result h2 { margin: 0 0 4px; }
-.result .big { font-size: 2.2rem; font-weight: 800; margin: 4px 0 10px; font-variant-numeric: tabular-nums; }
-.result ul { list-style: none; padding: 0; margin: 0 0 16px; line-height: 1.8; text-align: left; }
+.result h2 { margin: 0 0 6px; }
+.result .big { font-size: 2.2rem; font-weight: 800; margin: 6px 0 10px; font-variant-numeric: tabular-nums; }
+.result ul { list-style: none; padding: 0; margin: 0 0 14px; line-height: 1.8; text-align: left; font-size: .92rem; }
 .result .new-best { color: var(--ok); font-weight: 700; }
+
+.rating-badge {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: .82rem;
+  font-weight: 700;
+  letter-spacing: .02em;
+}
+.rating-badge.tier-s { background: color-mix(in srgb, var(--ok) 18%, transparent); color: var(--ok); }
+.rating-badge.tier-a { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); }
+.rating-badge.tier-b { background: color-mix(in srgb, var(--warn) 18%, transparent); color: var(--warn); }
+.rating-badge.tier-c,
+.rating-badge.tier-d { background: var(--done); color: var(--muted); }
+
+.chart-wrap {
+  margin: 0 0 16px;
+  text-align: left;
+}
+.chart-title {
+  margin: 0 0 6px;
+  font-size: .78rem;
+  color: var(--muted);
+}
+.split-chart {
+  height: 54px;
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 8px;
+  background: var(--bg);
+}
+.split-bar {
+  flex: 1;
+  min-height: 4px;
+  border-radius: 2px 2px 0 0;
+  background: color-mix(in srgb, var(--accent) 70%, transparent);
+}
+.split-bar.slowest { background: var(--bad); }
+.split-bar.fastest { background: var(--ok); }
 
 @media (prefers-reduced-motion: reduce) {
   .cell, .progress-fill, .btn { transition: none; }

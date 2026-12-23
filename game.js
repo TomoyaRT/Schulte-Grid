@@ -16,23 +16,82 @@
     progressTrack: document.querySelector('.progress-track'),
     progressFill: $('progressFill'),
     restart: $('restart'),
+    themeBtn: $('themeBtn'),
     size: $('size'),
     hard: $('hard'),
     showFix: $('showFix'),
     hideNext: $('hideNext'),
+    sound: $('sound'),
     hint: $('hint'),
+    historySummary: $('historySummary'),
+    historyList: $('historyList'),
     result: $('result'),
+    rRating: $('rRating'),
     rTime: $('rTime'),
     rErrors: $('rErrors'),
+    rAccuracy: $('rAccuracy'),
     rAvg: $('rAvg'),
+    rFast: $('rFast'),
     rSlow: $('rSlow'),
     rBestLine: $('rBestLine'),
+    rTotal: $('rTotal'),
+    rChart: $('rChart'),
   };
 
   const SETTINGS_KEY = 'schulte.settings';
+  const THEMES = ['system', 'light', 'dark'];
+  const THEME_LABELS = { system: '主題：自動', light: '主題：淺色', dark: '主題：深色' };
+  let theme = 'system';
   let state = null;
   let rafId = 0;
   let resultTimerId = 0;
+  let audioCtx = null;
+
+  // ---------- 音效回饋（純 Web Audio API 合成，無外部檔案） ----------
+  function ensureAudio() {
+    if (!el.sound || !el.sound.checked) return null;
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return null;
+      if (!audioCtx) audioCtx = new Ctx();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      return audioCtx;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function playBeep(freq, durationSec, type, gainPeak, delaySec = 0) {
+    const ctx = ensureAudio();
+    if (!ctx) return;
+    try {
+      const now = ctx.currentTime + delaySec;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.exponentialRampToValueAtTime(gainPeak, now + 0.008);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + durationSec);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + durationSec + 0.01);
+    } catch (_) { /* 瀏覽器限制或環境不支援時靜默忽略 */ }
+  }
+
+  function playFeedback(kind) {
+    if (kind === 'ok') {
+      const ratio = state ? state.splits.length / state.total : 0;
+      playBeep(560 + ratio * 240, 0.05, 'sine', 0.055);
+    } else if (kind === 'bad') {
+      playBeep(175, 0.1, 'triangle', 0.075);
+    } else if (kind === 'finish') {
+      playBeep(523.25, 0.09, 'sine', 0.065, 0);
+      playBeep(659.25, 0.09, 'sine', 0.065, 0.08);
+      playBeep(783.99, 0.16, 'sine', 0.07, 0.16);
+    }
+  }
 
   // ---------- 本機儲存（只存在瀏覽器 localStorage） ----------
   const store = {
@@ -49,11 +108,62 @@
     },
   };
 
-  const bestKey = () => `schulte.best.${state.size}.${el.hard.checked ? 'hard' : 'normal'}`;
+  const modeTag = () => (el.hard.checked ? 'hard' : 'normal');
+  const bestKey = () => `schulte.best.${state.size}.${modeTag()}`;
+  const historyKey = () => `schulte.history.${state.size}.${modeTag()}`;
 
   function renderBest() {
     const best = store.get(bestKey(), null);
     el.best.textContent = best === null ? '--' : `${L.formatTime(best)}s`;
+  }
+
+  function renderHistory() {
+    if (!el.historySummary || !el.historyList || !state) return;
+    const list = store.get(historyKey(), []);
+    const modeLabel = el.hard.checked ? '困難' : '一般';
+    const avg = L.historyAverage(list);
+    if (list.length === 0) {
+      el.historySummary.textContent = `近期紀錄（${state.size}×${state.size} ${modeLabel}・尚無成績）`;
+      const empty = document.createElement('li');
+      empty.className = 'history-empty';
+      empty.textContent = '完成一局後會在這裡保留最近 10 次成績（僅存於本機）。';
+      el.historyList.replaceChildren(empty);
+      return;
+    }
+
+    el.historySummary.textContent =
+      `近期紀錄（${state.size}×${state.size} ${modeLabel}・近 ${list.length} 局平均 ${L.formatTime(avg)}s）`;
+
+    el.historyList.replaceChildren(
+      ...list.map((item, idx) => {
+        const li = document.createElement('li');
+        li.className = 'history-item';
+        const left = document.createElement('span');
+        left.textContent = `#${idx + 1}　${L.formatTime(item.ms)}s`;
+        const right = document.createElement('span');
+        right.className = 'meta';
+        right.textContent = `${item.tier} 級・錯誤 ${item.errors}`;
+        li.append(left, right);
+        return li;
+      })
+    );
+  }
+
+  function renderSplitChart(summary) {
+    if (!el.rChart) return;
+    if (el.rTotal) el.rTotal.textContent = state.total;
+    const maxMs = Math.max(1, ...summary.splits.map((s) => s.ms));
+    el.rChart.replaceChildren(
+      ...summary.splits.map((s) => {
+        const bar = document.createElement('div');
+        bar.className = 'split-bar';
+        if (summary.slowest && s.number === summary.slowest.number) bar.classList.add('slowest');
+        else if (summary.fastest && s.number === summary.fastest.number) bar.classList.add('fastest');
+        bar.style.height = `${Math.max(8, Math.round((s.ms / maxMs) * 100))}%`;
+        bar.title = `數字 ${s.number}：${L.formatTime(s.ms)} 秒`;
+        return bar;
+      })
+    );
   }
 
   function updateProgress() {
@@ -95,6 +205,7 @@
     el.hint.textContent = `點下 1 開始計時，點到 ${state.total} 停止（按 R 可快速重開）。`;
     updateProgress();
     renderBest();
+    renderHistory();
   }
 
   function tick() {
@@ -140,6 +251,7 @@
 
     if (result === 'wrong') {
       flash(cell, 'flash-bad');
+      playFeedback('bad');
       el.errors.textContent = state.errors;
       if (navigator.vibrate) navigator.vibrate(40);
       return;
@@ -156,10 +268,12 @@
 
     if (result === 'finished') {
       cancelAnimationFrame(rafId);
+      playFeedback('finish');
       el.next.textContent = '✓';
       el.time.textContent = L.formatTime(L.elapsed(state, now));
       finish();
     } else {
+      playFeedback('ok');
       el.next.textContent = state.next;
     }
   }
@@ -172,9 +286,29 @@
     if (isNewBest) store.set(bestKey(), ms);
     renderBest();
 
+    const prevHistory = store.get(historyKey(), []);
+    const nextHistory = L.addHistory(prevHistory, {
+      ms,
+      errors: summary.errors,
+      tier: summary.rating.tier,
+      at: Date.now(),
+    });
+    store.set(historyKey(), nextHistory);
+    renderHistory();
+
+    if (el.rRating) {
+      el.rRating.className = `rating-badge tier-${summary.rating.tier.toLowerCase()}`;
+      el.rRating.textContent = `${summary.rating.tier} 級・${summary.rating.label}`;
+    }
     el.rTime.textContent = L.formatTime(ms);
     el.rErrors.textContent = summary.errors;
+    if (el.rAccuracy) el.rAccuracy.textContent = `${summary.accuracy.toFixed(1)}%`;
     el.rAvg.textContent = L.formatTime(summary.averageMs);
+    if (el.rFast) {
+      el.rFast.textContent = summary.fastest
+        ? `${summary.fastest.number}（${L.formatTime(summary.fastest.ms)} 秒）`
+        : '--';
+    }
     el.rSlow.textContent = summary.slowest
       ? `${summary.slowest.number}（${L.formatTime(summary.slowest.ms)} 秒）`
       : '--';
@@ -185,6 +319,7 @@
       el.rBestLine.className = '';
       el.rBestLine.textContent = `最佳紀錄：${L.formatTime(prev)} 秒`;
     }
+    renderSplitChart(summary);
     el.hint.textContent = '完成！按「重新開始」或 R 鍵再挑戰一次。';
 
     // 稍微延遲，讓最後一格的回饋看得到；若中途重開會在 newGame 清除
@@ -198,6 +333,15 @@
   }
 
   // ---------- 設定 ----------
+  function applyTheme() {
+    if (theme === 'system') {
+      document.documentElement.removeAttribute('data-theme');
+    } else {
+      document.documentElement.setAttribute('data-theme', theme);
+    }
+    if (el.themeBtn) el.themeBtn.textContent = THEME_LABELS[theme] || THEME_LABELS.system;
+  }
+
   function applyView() {
     el.board.classList.toggle('hard', el.hard.checked);
     el.fixation.classList.toggle('off', !el.showFix.checked);
@@ -205,6 +349,7 @@
     if (el.progressTrack) {
       el.progressTrack.classList.toggle('hidden', el.hideNext.checked);
     }
+    applyTheme();
   }
 
   function saveSettings() {
@@ -213,6 +358,8 @@
       hard: el.hard.checked,
       showFix: el.showFix.checked,
       hideNext: el.hideNext.checked,
+      sound: el.sound ? el.sound.checked : true,
+      theme,
     });
   }
 
@@ -223,9 +370,18 @@
     el.hard.checked = !!s.hard;
     el.showFix.checked = s.showFix !== false;
     el.hideNext.checked = !!s.hideNext;
+    if (el.sound) el.sound.checked = s.sound !== false;
+    if (THEMES.includes(s.theme)) theme = s.theme;
   }
 
   el.restart.addEventListener('click', newGame);
+  if (el.themeBtn) {
+    el.themeBtn.addEventListener('click', () => {
+      theme = THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length];
+      saveSettings();
+      applyTheme();
+    });
+  }
   el.result.addEventListener('close', () => {
     if (el.result.returnValue === 'again') newGame();
   });
@@ -242,6 +398,7 @@
   el.hard.addEventListener('change', () => { saveSettings(); applyView(); newGame(); });
   el.showFix.addEventListener('change', () => { saveSettings(); applyView(); });
   el.hideNext.addEventListener('change', () => { saveSettings(); applyView(); });
+  if (el.sound) el.sound.addEventListener('change', saveSettings);
 
   loadSettings();
   applyView();

@@ -9,8 +9,13 @@
 <body>
   <main class="app">
     <header class="top">
-      <h1>舒爾特方格</h1>
-      <p class="sub">盯住中央，用餘光依序找出 1 → <span id="total">25</span></p>
+      <div class="top-row">
+        <div>
+          <h1>舒爾特方格</h1>
+          <p class="sub">盯住中央，用餘光依序找出 1 → <span id="total">25</span></p>
+        </div>
+        <button id="themeBtn" class="btn ghost" type="button" aria-label="切換顯示主題" title="切換顯示主題">主題：自動</button>
+      </div>
     </header>
 
     <section class="hud" aria-label="遊戲即時數據">
@@ -55,19 +60,31 @@
       <label class="opt"><input type="checkbox" id="hard" /> 困難模式（點對不變色）</label>
       <label class="opt"><input type="checkbox" id="showFix" checked /> 中央注視點</label>
       <label class="opt"><input type="checkbox" id="hideNext" /> 隱藏「下一個」</label>
+      <label class="opt"><input type="checkbox" id="sound" checked /> 音效回饋</label>
     </section>
 
     <p class="hint" id="hint" role="status" aria-live="polite">點下 1 開始計時，點到最後一個停止（按 R 可快速重開）。</p>
 
+    <details id="historyPanel" class="history">
+      <summary id="historySummary">近期紀錄（尚無成績）</summary>
+      <ol id="historyList" class="history-list"></ol>
+    </details>
+
     <dialog id="result" class="result" aria-labelledby="resultTitle">
       <h2 id="resultTitle">完成！</h2>
+      <div id="rRating" class="rating-badge"></div>
       <p class="big"><span id="rTime"></span> 秒</p>
       <ul>
-        <li>錯誤次數：<b id="rErrors"></b></li>
+        <li>錯誤次數：<b id="rErrors"></b>（正確率 <b id="rAccuracy"></b>）</li>
         <li>平均每個：<b id="rAvg"></b> 秒</li>
+        <li>最快數字：<b id="rFast"></b></li>
         <li>卡最久：<b id="rSlow"></b></li>
         <li id="rBestLine"></li>
       </ul>
+      <div class="chart-wrap">
+        <p class="chart-title">各數字反應時間分布（2 → <span id="rTotal">25</span>）</p>
+        <div id="rChart" class="split-chart" aria-label="各數字反應時間分布圖"></div>
+      </div>
       <form method="dialog" class="dialog-actions">
         <button class="btn secondary" id="closeResult" value="close">關閉檢視</button>
         <button class="btn primary" id="again" value="again">再玩一次</button>
