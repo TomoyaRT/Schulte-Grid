@@ -119,3 +119,29 @@ test('formatTime', () => {
   assert.equal(L.formatTime(0), '0.00');
   assert.equal(L.formatTime(-50), '0.00');
 });
+
+test('soundStage 依完成比例分四段，最後 20% 為衝刺段', () => {
+  assert.equal(L.soundStage(0, 25), 0);
+  assert.equal(L.soundStage(6, 25), 0);
+  assert.equal(L.soundStage(7, 25), 1);
+  assert.equal(L.soundStage(13, 25), 2);
+  assert.equal(L.soundStage(19, 25), 2);
+  assert.equal(L.soundStage(20, 25), 3);
+  assert.equal(L.soundStage(25, 25), 3);
+  assert.equal(L.soundStage(8, 9), 3);
+  assert.equal(L.soundStage(3, 0), 0);
+});
+
+test('speedTier 依最近幾步平均耗時分級，步數不足不升級', () => {
+  assert.equal(L.speedTier([0]), 0);
+  assert.equal(L.speedTier([0, 200]), 0, '只有一步不升級');
+  assert.equal(L.speedTier([0, 1200, 1000]), 0);
+  assert.equal(L.speedTier([0, 800, 700]), 1);
+  assert.equal(L.speedTier([0, 500, 550, 600]), 2);
+  assert.equal(L.speedTier([0, 300, 350, 400]), 3);
+  // 只看最近 3 步：前面慢、後面快仍是極速
+  assert.equal(L.speedTier([0, 3000, 3000, 300, 300, 300]), 3);
+  // 快速連點後停頓一次就會降級
+  assert.equal(L.speedTier([0, 300, 300, 2000]), 0);
+  assert.equal(L.speedTier(null), 0);
+});
