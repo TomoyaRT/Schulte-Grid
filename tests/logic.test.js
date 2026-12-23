@@ -113,14 +113,27 @@ test('elapsed 與 splits 不會因時間回退變負數', () => {
   assert.equal(g.splits[1], 0);
 });
 
-test('ratePerformance 依 5x5 基準給出合理分級', () => {
-  assert.equal(L.ratePerformance(5, 12000).tier, 'S');
-  assert.equal(L.ratePerformance(5, 18000).tier, 'A');
-  assert.equal(L.ratePerformance(5, 28000).tier, 'B');
-  assert.equal(L.ratePerformance(5, 40000).tier, 'C');
-  assert.equal(L.ratePerformance(5, 55000).tier, 'D');
-  // 3x3 有 8 個切換（為 5x5 的 1/3），4000ms 相當於 5x5 的 12000ms → S
-  assert.equal(L.ratePerformance(3, 4000).tier, 'S');
+test('ratePerformance 分成 SSS／SS／S／A／B／C／D／E 八級（5x5 基準，其他尺寸按格數換算）', () => {
+  const cases = [
+    [5000, 'SSS'], [7999, 'SSS'], [8000, 'SS'], [10000, 'SS'], [11000, 'S'], [14000, 'S'],
+    [15000, 'A'], [18000, 'A'], [19000, 'B'], [23000, 'B'], [24000, 'C'], [31000, 'C'],
+    [32000, 'D'], [44000, 'D'], [45000, 'E'], [120000, 'E'],
+  ];
+  for (const [ms, tier] of cases) assert.equal(L.ratePerformance(5, ms).tier, tier, `5x5 ${ms}ms`);
+  // 8 級各有中文說明
+  const tiers = new Set();
+  for (const [ms] of cases) {
+    const r = L.ratePerformance(5, ms);
+    assert.ok(r.label && r.label.length > 0);
+    tiers.add(r.tier);
+  }
+  assert.deepEqual([...tiers], ['SSS', 'SS', 'S', 'A', 'B', 'C', 'D', 'E']);
+  // 3x3 有 9 格（為 5x5 的 9/25），9000ms 相當於 5x5 的 25000ms → C；2700ms ≈ 7500ms → SSS
+  assert.equal(L.ratePerformance(3, 9000).tier, 'C');
+  assert.equal(L.ratePerformance(3, 2700).tier, 'SSS');
+  // 7x7 49 格：39200ms ≈ 5x5 的 20000ms → B
+  assert.equal(L.ratePerformance(7, 39200).tier, 'B');
+  assert.equal(L.ratePerformance(5, 0).tier, 'SSS');
 });
 
 test('addHistory 與 historyAverage 正確截斷並計算平均', () => {

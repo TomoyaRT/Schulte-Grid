@@ -449,11 +449,19 @@ html, body {
   font-weight: 700;
   letter-spacing: .02em;
 }
+/* 八級評級：SSS 金色光暈 → SS 金 → S 綠 → A 青藍 → B 靛紫 → C 琥珀 → D／E 灰 */
+.rating-badge.tier-sss {
+  background: linear-gradient(135deg, var(--warn) 0%, var(--streak) 100%);
+  color: #1a1203;
+  box-shadow: 0 0 14px color-mix(in srgb, var(--streak) 55%, transparent);
+}
+.rating-badge.tier-ss { background: color-mix(in srgb, var(--warn) 22%, transparent); color: var(--warn); }
 .rating-badge.tier-s { background: color-mix(in srgb, var(--ok) 18%, transparent); color: var(--ok); }
 .rating-badge.tier-a { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); }
-.rating-badge.tier-b { background: color-mix(in srgb, var(--warn) 18%, transparent); color: var(--warn); }
-.rating-badge.tier-c,
-.rating-badge.tier-d { background: var(--done); color: var(--muted); }
+.rating-badge.tier-b { background: color-mix(in srgb, var(--accent-2) 20%, transparent); color: var(--accent-2); }
+.rating-badge.tier-c { background: color-mix(in srgb, var(--streak) 14%, transparent); color: #fcd9a0; }
+.rating-badge.tier-d,
+.rating-badge.tier-e { background: var(--done); color: var(--muted); }
 
 .chart-wrap {
   margin: 0 0 16px;

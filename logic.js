@@ -148,17 +148,25 @@
   }
 
   /**
-   * 依方格大小與完賽毫秒數給出訓練參考評級（以標準 5×5 基準按格數等比換算）。
-   * 5×5 基準：<15s 頂尖、15–22s 優秀、22–32s 良好、32–45s 穩健、>45s 暖身。
+   * 成績分級（由高到低 SSS、SS、S、A、B、C、D、E），門檻為 5×5 的完賽毫秒數上限（未達即屬該級）。
+   * 計時從按下開始算起、共找 N² 個數字，其他尺寸依格數等比換算成 5×5（3×3 的 9 秒 ≈ 5×5 的 25 秒）。
    */
+  const RATING_TIERS = [
+    { tier: 'SSS', limit: 8000, label: '神速反應' },
+    { tier: 'SS', limit: 11000, label: '超凡反應' },
+    { tier: 'S', limit: 15000, label: '頂尖專注' },
+    { tier: 'A', limit: 19000, label: '優秀反應' },
+    { tier: 'B', limit: 24000, label: '穩定良好' },
+    { tier: 'C', limit: 32000, label: '持續進步' },
+    { tier: 'D', limit: 45000, label: '熱身練習' },
+    { tier: 'E', limit: Infinity, label: '起步練習' },
+  ];
+
   function ratePerformance(size, ms) {
-    const transitions = Math.max(1, size * size - 1);
-    const normalized5x5 = (ms / transitions) * 24;
-    if (normalized5x5 < 15000) return { tier: 'S', label: '頂尖專注' };
-    if (normalized5x5 < 22000) return { tier: 'A', label: '優秀反應' };
-    if (normalized5x5 < 32000) return { tier: 'B', label: '穩定良好' };
-    if (normalized5x5 < 45000) return { tier: 'C', label: '持續進步' };
-    return { tier: 'D', label: '熱身練習' };
+    const cells = Math.max(1, size * size);
+    const normalized5x5 = (Math.max(0, ms) / cells) * 25;
+    const hit = RATING_TIERS.find((r) => normalized5x5 < r.limit) || RATING_TIERS[RATING_TIERS.length - 1];
+    return { tier: hit.tier, label: hit.label };
   }
 
   /** 結算摘要 */

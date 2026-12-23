@@ -461,7 +461,10 @@ test('完整遊玩 1 到 25（含中途誤點）正確結算、存歷史與畫�
   assert.equal(h.el.rAccuracy.textContent, `${((25 / 26) * 100).toFixed(1)}%`);
   assert.match(h.el.rSlow.textContent, /^14（/);
   assert.equal(h.el.rChart.children.length, 25, '按下開始就計時，分布圖含數字 1（1 → 25）');
-  assert.match(h.el.rRating.textContent, /[SABCD] 級/);
+  // 25 格約 12.3 秒（含 2 秒卡住）→ 5x5 基準 11–15 秒為 S 級
+  assert.match(h.el.rRating.textContent, /^S 級・/);
+  assert.ok(h.el.rRating.classList.contains('tier-s'));
+  assert.match(h.el.historyList.children[0].children[1].textContent, /^S 級/);
   assert.equal(h.el.historyList.children.length, 1);
   assert.match(h.el.historySummary.textContent, /近 1 局平均/);
   assert.ok(h.audioTones.length >= 25);
