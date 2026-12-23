@@ -421,7 +421,7 @@ html, body {
   .cell, .progress-fill, .btn, .stat { transition: none; }
   .board.entering .cell,
   .board.celebrate .cell,
-  .result[open], .result[open]::backdrop, .result .big, .result[open] .split-bar,
+  .result[open], .result[open]::backdrop, .result .big, .result .new-best, .result[open] .split-bar,
   .hud[data-status="ready"] .stat:first-child,
   .bump, .stat.shake, .board .cell.flash-nudge { animation: none; }
   .cell:active { transform: none; }

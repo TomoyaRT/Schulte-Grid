@@ -218,7 +218,7 @@
     );
     setStatus('ready');
     lastPick = { cell: null, at: -Infinity };
-    pointerPendingAt = -Infinity;
+    pointerPending = { cell: null, at: -Infinity };
     // 洗牌進場過場：每格依序淡入縮放，讓玩家清楚看到盤面已刷新
     el.board.classList.remove('celebrate');
     pulse(el.board, 'entering');
@@ -259,16 +259,17 @@
 
   // 用 pointerdown 而非 click，減少觸控/放開延遲，更貼近反應時間
   let lastPick = { cell: null, at: -Infinity }; // 鍵盤選取紀錄，用來排除隨後的合成 click
-  let pointerPendingAt = -Infinity; // 最近一次 pointerdown 的時間；其後跟著的 click 屬於同一次點擊
+  let pointerPending = { cell: null, at: -Infinity }; // 最近一次有效 pointerdown，其後同格的 click 屬於同一次點擊
   el.board.addEventListener('pointerdown', (e) => {
     const cell = e.target.closest('.cell');
     if (!cell || !state) return;
-    pointerPendingAt = performance.now();
     if (e.isPrimary === false) return; // 多指觸控時只認第一根手指，避免邊緣誤觸連環扣錯
     if (e.pointerType === 'mouse' && e.button !== 0) return;
+    const now = performance.now();
+    pointerPending = { cell, at: now };
     e.preventDefault();
     releaseControlFocus();
-    handlePick(cell, pointerPendingAt);
+    handlePick(cell, now);
   });
 
   // click 備援：部分 WebView 與輔助工具（VoiceOver、Switch Control）只派發 click。
@@ -277,8 +278,8 @@
     const cell = e.target.closest('.cell');
     if (!cell || !state) return;
     const now = performance.now();
-    if (now - pointerPendingAt < 5000) {
-      pointerPendingAt = -Infinity;
+    if (pointerPending.cell === cell && now - pointerPending.at < 5000) {
+      pointerPending = { cell: null, at: -Infinity };
       return;
     }
     if (lastPick.cell === cell && now - lastPick.at < 1000) return;

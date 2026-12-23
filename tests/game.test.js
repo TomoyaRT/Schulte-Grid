@@ -608,3 +608,133 @@ test('AudioContext 尚未喚醒時，等 resume 完成後才排程音效', async
   await new Promise((r) => setImmediate(r));
   assert.equal(h.audioTones.length, 1, '喚醒後補播第一聲');
 });
+
+test('右鍵或被忽略的 pointerdown 不會吃掉後續其他格子的 click 備援', () => {
+  const h = createHarness();
+  h.clickNumber(1, 0);
+  // 滑鼠右鍵被忽略，不應影響後續 click-only 裝置
+  h.el.board.dispatch('pointerdown', { target: h.findCell(5), pointerType: 'mouse', button: 2 });
+  h.el.board.dispatch('click', { target: h.findCell(2) });
+  assert.equal(h.el.next.textContent, '3');
+  assert.equal(h.el.errors.textContent, '0');
+});
+
+test('支援 3x3 到 7x7 完整遊玩，且不同大小與模式紀錄互相獨立', () => {
+  const h = createHarness();
+  for (const sz of [3, 4, 5, 6, 7]) {
+    h.el.size.value = String(sz);
+    h.el.size.dispatch('change');
+    const total = sz * sz;
+    assert.equal(h.el.board.children.length, total);
+    assert.equal(h.el.total.textContent, String(total));
+    assert.equal(h.el.board.style.getPropertyValue('--n'), String(sz));
+    for (let n = 1; n <= total; n++) h.clickNumber(n, 150);
+    assert.equal(h.el.next.textContent, '✓');
+    assert.equal(h.el.rChart.children.length, total - 1);
+  }
+
+  // 切到困難模式後最佳與近期紀錄應獨立，且盤面重開
+  h.el.hard.checked = true;
+  h.el.hard.dispatch('change');
+  assert.equal(h.el.best.textContent, '--');
+  assert.match(h.el.historySummary.textContent, /困難・尚無成績/);
+  assert.equal(h.el.next.textContent, '1');
+});
+
+test('進行中切換視覺／音效開關不中斷遊戲，關閉音效後不再發聲', () => {
+  const h = createHarness();
+  h.clickNumber(1, 0);
+  h.clickNumber(2, 100);
+  assert.equal(h.el.next.textContent, '3');
+
+  h.el.showFix.checked = false;
+  h.el.showFix.dispatch('change');
+  assert.ok(h.el.fixation.classList.contains('off'));
+  h.el.hideNext.checked = true;
+  h.el.hideNext.dispatch('change');
+  const tonesBeforeMute = h.audioTones.length;
+  h.el.sound.checked = false;
+  h.el.sound.dispatch('change');
+  h.el.themeBtn.dispatch('click');
+
+  assert.equal(h.el.next.textContent, '3', '切換檢視或音效設定不應重開進度');
+  h.clickNumber(3, 100);
+  assert.equal(h.el.next.textContent, '4');
+  assert.equal(h.audioTones.length, tonesBeforeMute, '靜音後不應排程新音效');
+});
+
+test('純鍵盤（方向鍵＋Enter／Space）可完整通關，長按 repeat 與重複 click 不扣錯', () => {
+  const h = createHarness();
+  h.el.size.value = '3';
+  h.el.size.dispatch('change');
+  const cells = h.el.board.children;
+
+  // 四向邊界不越界
+  h.el.board.dispatch('keydown', { key: 'ArrowLeft', target: cells[0] });
+  assert.equal(h.document.activeElement, cells[0]);
+  h.el.board.dispatch('keydown', { key: 'ArrowRight', target: cells[2] });
+  assert.equal(h.document.activeElement, cells[2]);
+  h.el.board.dispatch('keydown', { key: 'ArrowDown', target: cells[8] });
+  assert.equal(h.document.activeElement, cells[8]);
+
+  for (let n = 1; n <= 9; n++) {
+    const cell = h.findCell(n);
+    const key = n % 2 === 1 ? 'Enter' : ' ';
+    h.el.board.dispatch('keydown', { key, target: cell, repeat: true });
+    if (n === 1) assert.equal(h.el.next.textContent, '1', '長按 repeat 應被忽略');
+    h.el.board.dispatch('keydown', { key, target: cell, repeat: false });
+    h.el.board.dispatch('click', { target: cell });
+  }
+  assert.equal(h.el.next.textContent, '✓');
+  assert.equal(h.el.errors.textContent, '0');
+});
+
+test('結算彈窗點擊遮罩關閉、彈窗開啟時按 R 重開、Cmd+R 不攔截', () => {
+  const h = createHarness();
+  h.el.size.value = '3';
+  h.el.size.dispatch('change');
+  for (let n = 1; n <= 9; n++) h.clickNumber(n, 200);
+  h.flushTimers(260);
+  assert.equal(h.el.result.open, true);
+
+  h.el.result.getBoundingClientRect = () => ({ left: 100, right: 400, top: 100, bottom: 500 });
+  h.el.result.dispatch('click', { target: h.el.result, clientX: 200, clientY: 200 });
+  assert.equal(h.el.result.open, true, '點在彈窗內留白處不應關閉');
+  h.el.result.dispatch('click', { target: h.el.result, clientX: 10, clientY: 10 });
+  assert.equal(h.el.result.open, false, '點在彈窗外遮罩應關閉');
+  assert.equal(h.el.next.textContent, '✓');
+
+  h.el.showResult.dispatch('click');
+  assert.equal(h.el.result.open, true);
+  h.document.dispatch('keydown', { key: 'R', target: h.el.again });
+  assert.equal(h.el.result.open, false);
+  assert.equal(h.el.next.textContent, '1');
+
+  h.clickNumber(1, 0);
+  const cmdR = h.document.dispatch('keydown', { key: 'r', metaKey: true });
+  assert.equal(h.el.next.textContent, '2');
+  assert.ok(!cmdR.defaultPrevented, '系統快捷鍵 Cmd+R 不應被攔截');
+});
+
+test('最佳成績更新與未破紀錄提示正確，歷史紀錄最多保留 10 筆', () => {
+  const h = createHarness();
+  h.el.size.value = '3';
+  h.el.size.dispatch('change');
+
+  for (let n = 1; n <= 9; n++) h.clickNumber(n, 300);
+  assert.equal(h.el.rBestLine.className, 'new-best');
+  assert.equal(h.el.best.textContent, '2.40s');
+
+  h.el.restart.dispatch('click');
+  for (let n = 1; n <= 9; n++) h.clickNumber(n, 500);
+  assert.equal(h.el.rBestLine.className, '');
+  assert.match(h.el.rBestLine.textContent, /2\.40 秒/);
+  assert.equal(h.el.best.textContent, '2.40s');
+
+  for (let g = 0; g < 10; g++) {
+    h.el.restart.dispatch('click');
+    for (let n = 1; n <= 9; n++) h.clickNumber(n, 200);
+  }
+  assert.equal(h.el.historyList.children.length, 10);
+  assert.equal(h.el.best.textContent, '1.60s');
+});
