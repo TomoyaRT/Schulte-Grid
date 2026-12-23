@@ -173,7 +173,11 @@ function createHarness(initialStorage = {}, extraGlobals = {}) {
     el.options = ['3', '4', '5', '6', '7'].map((v) => ({ value: v }));
     el.value = '5';
   });
+  const soundToggle = addEl('label', '', (el) => {
+    el.className = 'btn secondary ctrl sound-toggle';
+  });
   const sound = addEl('input', 'sound', (el) => { el.checked = true; });
+  soundToggle.append(sound);
   const hint = addEl('p', 'hint');
   const historySummary = addEl('summary', 'historySummary');
   const historyList = addEl('ol', 'historyList');
@@ -371,7 +375,7 @@ function createHarness(initialStorage = {}, extraGlobals = {}) {
   return {
     el: {
       board, cover, next, time, errors, best, total, hud,
-      progressTrack, progressFill, restart, size, sound, hint,
+      progressTrack, progressFill, restart, size, sound, soundToggle, hint,
       historySummary, historyList,
       result, rRating, rTime, rErrors, rAccuracy, rAvg, rFast, rSlow,
       rBestLine, rTotal, rChart,
@@ -862,18 +866,20 @@ test('靜態檢核：標題改為「數字反應力」、副標依方格大小�
   assert.doesNotMatch(html + gameSource, /點下 1 開始計時，點到/);
   assert.doesNotMatch(html + gameSource, /按 R 可快速重開/);
 
-  // 副標的結尾數字跟著使用者選的方格大小變動
+  // 副標的結尾數字跟著使用者選的方格大小變動（3×3～7×7）
   const h = createHarness();
   assert.equal(h.el.total.textContent, '25');
-  h.el.size.value = '3';
-  h.el.size.dispatch('change');
-  assert.equal(h.el.total.textContent, '9');
+  for (const [s, expectedTotal] of [['3', '9'], ['4', '16'], ['5', '25'], ['6', '36'], ['7', '49']]) {
+    h.el.size.value = s;
+    h.el.size.dispatch('change');
+    assert.equal(h.el.total.textContent, expectedTotal, `${s}×${s} 應顯示 1 → ${expectedTotal}`);
+  }
   // 揭開後提示欄清空（CSS .hint:empty 不佔版面）
   h.reveal();
   assert.equal(h.el.hint.textContent, '');
 });
 
-test('靜態檢核：下方控制項（重新開始／方格大小／音效開關）統一按鈕樣式，音效關閉有對應樣式', () => {
+test('靜態檢核：下方控制項（重新開始／方格大小／音效開關）統一按鈕樣式，音效關閉有對應樣式與狀態同步', () => {
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   const css = fs.readFileSync(path.join(__dirname, '..', 'style.css'), 'utf8');
   assert.match(html, /<button id="restart" class="btn primary ctrl"/);
@@ -881,14 +887,36 @@ test('靜態檢核：下方控制項（重新開始／方格大小／音效開�
   assert.match(html, /<label class="btn secondary ctrl sound-toggle">\s*<input type="checkbox" id="sound"/);
   assert.match(html, /class="sound-on"[^>]*>[^<]*音效：開/);
   assert.match(html, /class="sound-off"[^>]*>[^<]*音效：關/);
+  // .btn 基礎規則定義在 .controls / .btn.ctrl 之前，避免覆蓋順序反轉
+  assert.ok(css.indexOf('\n.btn {') < css.indexOf('\n.controls {'), '.btn 應在 .controls 之前定義');
   // 三個控制項同寬同高
   assert.match(css, /\.controls\s*\{[^}]*grid-template-columns:\s*repeat\(3,\s*minmax\(0,\s*1fr\)\)/);
   assert.match(css, /\.btn\.ctrl\s*\{[^}]*width:\s*100%;[^}]*height:\s*44px;/);
-  // 音效開／關兩種狀態各有樣式
-  assert.match(css, /\.sound-toggle:has\(input:checked\)\s*\{/);
-  assert.match(css, /\.sound-toggle:has\(input:not\(:checked\)\)\s*\{/);
+  // 音效開／關兩種狀態優先度高於 .btn.secondary.ctrl，且具備 .is-off 降級規則
+  assert.match(css, /\.btn\.secondary\.ctrl\.sound-toggle:has\(input:checked\)\s*\{/);
+  assert.match(css, /\.btn\.secondary\.ctrl\.sound-toggle:has\(input:not\(:checked\)\)\s*\{/);
+  assert.match(css, /\.btn\.secondary\.ctrl\.sound-toggle\.is-off\s*\{/);
   assert.match(css, /input:not\(:checked\) ~ \.sound-off\s*\{\s*display:\s*inline;/);
   assert.doesNotMatch(css, /\.opt\b/, '舊的 .opt 樣式已不再使用');
+
+  // 八級評級徽章各有獨立樣式
+  for (const tier of ['sss', 'ss', 's', 'a', 'b', 'c', 'd', 'e']) {
+    assert.match(css, new RegExp(`\\.rating-badge\\.tier-${tier}\\s*\\{`), `缺少 .tier-${tier} 樣式`);
+  }
+
+  // 執行期切換音效開關與重載：.is-off 狀態同步正確
+  const h = createHarness();
+  assert.equal(h.el.soundToggle.classList.contains('is-off'), false, '預設音效開啟時不應有 is-off');
+  h.el.sound.checked = false;
+  h.el.sound.dispatch('change');
+  assert.equal(h.el.soundToggle.classList.contains('is-off'), true, '關閉音效時應加上 is-off');
+
+  const hMuted = createHarness(Object.fromEntries(h.storageMap.entries()));
+  assert.equal(hMuted.el.sound.checked, false);
+  assert.equal(hMuted.el.soundToggle.classList.contains('is-off'), true, '從設定載入關閉狀態時也應加上 is-off');
+  hMuted.el.sound.checked = true;
+  hMuted.el.sound.dispatch('change');
+  assert.equal(hMuted.el.soundToggle.classList.contains('is-off'), false, '重新開啟音效時應移除 is-off');
 });
 
 test('靜態檢核：已移除困難模式、隱藏下一個與主題切換，統一深色主題', () => {

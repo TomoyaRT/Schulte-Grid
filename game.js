@@ -464,6 +464,12 @@
   }
 
   // ---------- 設定 ----------
+  function syncSoundState() {
+    if (!el.sound || typeof el.sound.closest !== 'function') return;
+    const toggle = el.sound.closest('.sound-toggle');
+    if (toggle) toggle.classList.toggle('is-off', !el.sound.checked);
+  }
+
   function saveSettings() {
     store.set(SETTINGS_KEY, {
       size: el.size.value,
@@ -473,10 +479,12 @@
 
   function loadSettings() {
     const s = store.get(SETTINGS_KEY, null);
-    if (!s) return;
-    if ([...el.size.options].some((o) => o.value === String(s.size))) el.size.value = String(s.size);
-    if (el.sound) el.sound.checked = s.sound !== false;
-    // 舊版的 hard / hideNext / theme 欄位已無對應功能，直接忽略
+    if (s) {
+      if ([...el.size.options].some((o) => o.value === String(s.size))) el.size.value = String(s.size);
+      if (el.sound) el.sound.checked = s.sound !== false;
+      // 舊版的 hard / hideNext / theme 欄位已無對應功能，直接忽略
+    }
+    syncSoundState();
   }
 
   el.restart.addEventListener('click', (e) => {
@@ -512,7 +520,7 @@
     newGame();
   });
   el.size.addEventListener('change', () => { saveSettings(); newGame(); });
-  if (el.sound) el.sound.addEventListener('change', saveSettings);
+  if (el.sound) el.sound.addEventListener('change', () => { syncSoundState(); saveSettings(); });
 
   loadSettings();
   newGame();
