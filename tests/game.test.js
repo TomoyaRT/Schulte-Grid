@@ -137,7 +137,7 @@ class FakeElement {
   }
 }
 
-function createHarness(initialStorage = {}) {
+function createHarness(initialStorage = {}, extraGlobals = {}) {
   let nowMs = 1000;
   let timerSeq = 1;
   const timers = new Map();
@@ -237,9 +237,38 @@ function createHarness(initialStorage = {}) {
       audioCtxCount += 1;
       this.state = 'running';
       this.currentTime = 0;
+      this.sampleRate = 8000;
       this.destination = {};
     }
     resume() { this.state = 'running'; }
+    createBuffer(channels, length) {
+      const data = new Float32Array(length);
+      return { getChannelData: () => data };
+    }
+    createBufferSource() {
+      return {
+        buffer: null,
+        playbackRate: { value: 1 },
+        connect() {},
+        start() {
+          const isSample = Boolean(this.buffer && this.buffer.sampleBytes);
+          audioTones.push({
+            type: isSample ? 'sample' : 'noise',
+            sampleBytes: isSample ? this.buffer.sampleBytes : 0,
+            rate: this.playbackRate.value,
+            freq: 0,
+            glideFrom: 0,
+          });
+        },
+      };
+    }
+    // 真實音檔解碼：回傳記錄原始位元組數的假 buffer，方便測試分辨是哪個音檔
+    decodeAudioData(arrayBuffer, ok) {
+      ok({ sampleBytes: arrayBuffer.byteLength });
+    }
+    createBiquadFilter() {
+      return { type: '', frequency: { value: 0 }, Q: { value: 0 }, connect() {} };
+    }
     createOscillator() {
       const tone = { type: '', freq: 0, glideFrom: 0 };
       return {
@@ -256,6 +285,7 @@ function createHarness(initialStorage = {}) {
     createGain() {
       return {
         gain: {
+          value: 1,
           setValueAtTime() {},
           exponentialRampToValueAtTime() {},
         },
@@ -293,6 +323,9 @@ function createHarness(initialStorage = {}) {
       return id;
     },
     clearTimeout: (id) => { timers.delete(id); },
+    Uint8Array,
+    atob: (s) => Buffer.from(s, 'base64').toString('latin1'),
+    ...extraGlobals,
   };
   sandbox.window = sandbox;
   sandbox.self = sandbox;
@@ -461,7 +494,10 @@ test('剛完賽 250ms 內立刻按重新開始，舊的結算彈窗不會誤跳�
   assert.equal(h.el.result.modalShowCount, 0);
 });
 
-test('正確音效隨進度由低到高、能量層逐段疊加，衝刺段有上滑音', () => {
+// 一次點擊產生的有音高聲部（排除「喀」的雜訊起音）
+const pitched = (tones) => tones.filter((t) => t.type !== 'noise' && t.type !== 'sample');
+
+test('5x5 點擊音是穩定節奏：同階段音高固定，每 5 格升一階並播升級提示，音域不刺耳', () => {
   const h = createHarness();
   h.reveal();
   const perPick = [];
@@ -470,25 +506,83 @@ test('正確音效隨進度由低到高、能量層逐段疊加，衝刺段有�
     h.clickNumber(n, 500);
     perPick.push(h.audioTones.slice(before));
   }
-  const mainFreqs = perPick.map((tones) => tones[0].freq);
-  for (let i = 1; i < mainFreqs.length; i++) {
-    assert.ok(mainFreqs[i] >= mainFreqs[i - 1], `第 ${i + 1} 格音高不應比前一格低`);
-  }
-  assert.ok(mainFreqs[23] > mainFreqs[0] * 3, '最後音高應明顯高於開頭（約兩個八度以上）');
-  // 層數：起步 1 層 → 衝刺 4 層
-  assert.equal(perPick[0].length, 1);
-  assert.equal(perPick[9].length, 2);
-  assert.equal(perPick[14].length, 3);
-  assert.equal(perPick[22].length, 4);
-  assert.ok(perPick[22][0].glideFrom > 0 && perPick[22][0].glideFrom < perPick[22][0].freq);
-  assert.equal(perPick[0][0].glideFrom, 0, '起步段不上滑');
+  // 每一下都有「喀」的起音，聽起來是點擊而不是嗶聲
+  perPick.forEach((tones, i) => {
+    assert.ok(tones.some((t) => t.type === 'noise'), `第 ${i + 1} 格應有點擊起音`);
+  });
 
-  // 最後一格（25）完賽琶音應承接第 24 格並往上突破，不往下掉
+  const clickFreq = perPick.map((tones) => pitched(tones)[0].freq);
+  const stageOf = (n) => Math.floor(n / 5);
+  for (let n = 2; n <= 24; n++) {
+    const prev = clickFreq[n - 2];
+    const cur = clickFreq[n - 1];
+    if (stageOf(n) === stageOf(n - 1)) {
+      assert.equal(cur, prev, `第 ${n} 格與前一格同階段，點擊音高應相同`);
+    } else {
+      assert.ok(cur > prev, `第 ${n} 格進入新階段，點擊音應往上提一階`);
+    }
+  }
+
+  // 里程碑（第 5、10、15、20 格）多出升級提示音；其他格只有單一點擊聲
+  for (let n = 1; n <= 24; n++) {
+    const layers = pitched(perPick[n - 1]).length;
+    if (n % 5 === 0) assert.ok(layers >= 3, `第 ${n} 格應有升級提示音`);
+    else assert.equal(layers, 1, `第 ${n} 格應只有點擊聲`);
+  }
+
+  // 整局音高變化不超過一個八度，且全部壓在 1.2kHz 以下
+  const allFreqs = perPick.flatMap((tones) => pitched(tones).map((t) => t.freq));
+  assert.ok(Math.max(...allFreqs) <= 1200, '點擊與提示音不應尖銳刺耳');
+  assert.ok(clickFreq[23] / clickFreq[0] <= 2.0001, '點擊音高變化應在一個八度內');
+
+  // 完賽：輕快上行，最高音仍不超過 1.2kHz，且高於最後一階點擊音
   const beforeFinish = h.audioTones.length;
   h.clickNumber(25, 500);
-  const finishTones = h.audioTones.slice(beforeFinish);
+  const finishTones = pitched(h.audioTones.slice(beforeFinish));
   assert.ok(finishTones.length >= 4);
-  assert.ok(Math.max(...finishTones.map((t) => t.freq)) > mainFreqs[23], '完賽最高音應高於第 24 格');
+  const finishMax = Math.max(...finishTones.map((t) => t.freq));
+  assert.ok(finishMax > clickFreq[23] && finishMax <= 1200);
+
+  // 點錯：短促柔和的悶聲，不是低沉的長音
+  h.el.restart.dispatch('click');
+  h.reveal();
+  h.clickNumber(1, 100);
+  const beforeBad = h.audioTones.length;
+  h.clickNumber(9, 100);
+  const badTones = pitched(h.audioTones.slice(beforeBad));
+  assert.equal(badTones.length, 1);
+  assert.ok(badTones[0].freq >= 250, '錯誤音不應過度低沉');
+});
+
+test('有載入真實音檔（window.SchulteSfx）時改播音檔，並依階段調整播放速率', () => {
+  const b64 = (n) => Buffer.alloc(n, 1).toString('base64');
+  // 用不同長度區分四個音檔
+  const h = createHarness({}, {
+    SchulteSfx: { tick: b64(10), milestone: b64(20), bad: b64(30), finish: b64(40) },
+  });
+  h.el.size.value = '3';
+  h.el.size.dispatch('change');
+  h.reveal();
+
+  const perPick = [];
+  for (let n = 1; n <= 8; n++) {
+    const before = h.audioTones.length;
+    h.clickNumber(n, 300);
+    perPick.push(h.audioTones.slice(before));
+  }
+  // 全部走音檔，不再合成
+  perPick.forEach((tones) => assert.equal(pitched(tones).length, 0));
+  const ticks = perPick.map((tones) => tones.find((t) => t.sampleBytes === 10));
+  assert.ok(ticks.every(Boolean), '每一格都播點擊音檔');
+  assert.equal(ticks[0].rate, ticks[1].rate, '同階段播放速率相同');
+  assert.ok(ticks[2].rate > ticks[1].rate, '第 3 格進入新階段，音色往上提');
+  assert.ok(ticks[7].rate <= 2.0001);
+  assert.ok(perPick[2].some((t) => t.sampleBytes === 20), '第 3 格播升級提示音檔');
+  assert.ok(!perPick[3].some((t) => t.sampleBytes === 20));
+
+  const beforeFinish = h.audioTones.length;
+  h.clickNumber(9, 300);
+  assert.ok(h.audioTones.slice(beforeFinish).some((t) => t.sampleBytes === 40), '完賽播過關音檔');
 });
 
 test('設定切換、主題循環與重載持久化，以及 R 鍵快速重開', () => {
@@ -652,27 +746,30 @@ test('點擊越快回饋越強：慢速維持原樣，連續快點升到極速�
   assert.equal(h.el.board.dataset.speed, '0');
 });
 
-test('小尺寸 3x3 音階與完賽銜接正確，且靜音時不建立音效環境也不發聲', () => {
+test('小尺寸 3x3 每 3 格一階段、完賽銜接正確，且靜音時不建立音效環境也不發聲', () => {
   const h = createHarness();
   h.el.size.value = '3';
   h.el.size.dispatch('change');
   h.reveal();
   assert.equal(h.getAudioCtxCount(), 1, '揭開遮罩應預熱 AudioContext');
 
-  let penultimateMaxFreq = 0;
+  const perPick = [];
   for (let n = 1; n <= 8; n++) {
     const before = h.audioTones.length;
     h.clickNumber(n, 400);
-    if (n === 8) {
-      const step8 = h.audioTones.slice(before);
-      assert.equal(step8.length, 4, '3x3 第 8 格應進入衝刺段 4 層音效');
-      penultimateMaxFreq = step8[0].freq;
-    }
+    perPick.push(pitched(h.audioTones.slice(before)));
   }
+  const clickFreq = perPick.map((tones) => tones[0].freq);
+  assert.equal(clickFreq[0], clickFreq[1]);
+  assert.ok(clickFreq[2] > clickFreq[1] && clickFreq[5] > clickFreq[4], '第 3、6 格升階');
+  assert.ok(perPick[2].length >= 3 && perPick[5].length >= 3, '第 3、6 格有升級提示音');
+  assert.equal(perPick[7].length, 1, '第 8 格不是里程碑');
+  assert.ok(Math.abs(clickFreq[7] / clickFreq[0] - 2) < 1e-9, '3x3 最後一階剛好高一個八度');
+
   const beforeFinish = h.audioTones.length;
   h.clickNumber(9, 400);
-  const finishTones = h.audioTones.slice(beforeFinish);
-  assert.ok(Math.max(...finishTones.map((t) => t.freq)) > penultimateMaxFreq, '3x3 完賽最高音應高於第 8 格');
+  const finishTones = pitched(h.audioTones.slice(beforeFinish));
+  assert.ok(Math.max(...finishTones.map((t) => t.freq)) > clickFreq[7], '3x3 完賽最高音應高於第 8 格');
 
   // 靜音模式下重載：揭開與完賽皆不建立 AudioContext、不發聲
   const muted = createHarness({

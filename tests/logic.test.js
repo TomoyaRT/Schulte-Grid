@@ -120,16 +120,27 @@ test('formatTime', () => {
   assert.equal(L.formatTime(-50), '0.00');
 });
 
-test('soundStage 依完成比例分四段，最後 20% 為衝刺段', () => {
-  assert.equal(L.soundStage(0, 25), 0);
-  assert.equal(L.soundStage(6, 25), 0);
-  assert.equal(L.soundStage(7, 25), 1);
-  assert.equal(L.soundStage(13, 25), 2);
-  assert.equal(L.soundStage(19, 25), 2);
-  assert.equal(L.soundStage(20, 25), 3);
-  assert.equal(L.soundStage(25, 25), 3);
-  assert.equal(L.soundStage(8, 9), 3);
-  assert.equal(L.soundStage(3, 0), 0);
+test('rhythmStage 每「邊長」格一個階段，第 5、10、15、20 格為里程碑，完賽格不算', () => {
+  const s = (c, n) => ({ ...L.rhythmStage(c, n) });
+  assert.deepEqual(s(1, 5), { stage: 0, milestone: false });
+  assert.deepEqual(s(4, 5), { stage: 0, milestone: false });
+  assert.deepEqual(s(5, 5), { stage: 1, milestone: true });
+  assert.deepEqual(s(9, 5), { stage: 1, milestone: false });
+  assert.deepEqual(s(10, 5), { stage: 2, milestone: true });
+  assert.deepEqual(s(20, 5), { stage: 4, milestone: true });
+  assert.deepEqual(s(24, 5), { stage: 4, milestone: false });
+  assert.deepEqual(s(25, 5), { stage: 4, milestone: false });
+  // 3×3 每 3 格、7×7 每 7 格
+  assert.deepEqual(s(3, 3), { stage: 1, milestone: true });
+  assert.deepEqual(s(6, 3), { stage: 2, milestone: true });
+  assert.deepEqual(s(9, 3), { stage: 2, milestone: false });
+  assert.deepEqual(s(7, 7), { stage: 1, milestone: true });
+  assert.deepEqual(s(48, 7), { stage: 6, milestone: false });
+  // 異常輸入安全處理
+  assert.deepEqual(s(0, 5), { stage: 0, milestone: false });
+  assert.deepEqual(s(3, 0), { stage: 0, milestone: false });
+  assert.deepEqual(s(-2, 5), { stage: 0, milestone: false });
+  assert.deepEqual(s(99, 5), { stage: 4, milestone: false });
 });
 
 test('speedTier 依最近幾步平均耗時分級，步數不足不升級', () => {

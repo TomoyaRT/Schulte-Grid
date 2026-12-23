@@ -176,16 +176,20 @@
   }
 
   /**
-   * 進度音效階段（0..3）：依已完成比例分四段，最後一段是「快完成了」的衝刺段。
-   *   0：起步（<25%）、1：加速（<50%）、2：升溫（<80%）、3：衝刺（≥80%）
+   * 節奏音效階段：每「邊長」格算一個階段（5×5 每 5 格、3×3 每 3 格、7×7 每 7 格）。
+   *   stage：目前所在階段（0..size-1），同一階段內點擊音色固定，聽起來是穩定節奏
+   *   milestone：這一下剛好完成一個階段（5×5 的第 5、10、15、20 格），要播升級提示音
+   * 最後一格（完賽）不算 milestone，由完賽音效負責。
    */
-  function soundStage(completed, total) {
-    if (!(total > 0)) return 0;
-    const r = Math.min(1, Math.max(0, completed / total));
-    if (r >= 0.8) return 3;
-    if (r >= 0.5) return 2;
-    if (r >= 0.25) return 1;
-    return 0;
+  function rhythmStage(completed, size) {
+    const n = Math.floor(Number(size));
+    if (!(n > 0)) return { stage: 0, milestone: false };
+    const total = n * n;
+    const c = Math.min(total, Math.max(0, Math.floor(Number(completed) || 0)));
+    return {
+      stage: Math.min(n - 1, Math.floor(c / n)),
+      milestone: c > 0 && c < total && c % n === 0,
+    };
   }
 
   /** 速度分級門檻（毫秒，最近幾步的平均單步耗時） */
@@ -226,7 +230,7 @@
     summarize,
     addHistory,
     historyAverage,
-    soundStage,
+    rhythmStage,
     speedTier,
     formatTime,
   };

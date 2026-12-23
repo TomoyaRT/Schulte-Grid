@@ -50,13 +50,19 @@
   let comboBase = 0;
   let fxOrder = 0;
 
-  // ---------- 音效回饋（純 Web Audio API 合成，無外部檔案） ----------
+  // ---------- 音效回饋（遊戲式點擊節奏音，Web Audio API） ----------
+  // 設計：每一下都是短促清脆的「喀」聲（不是會一路往上爬的旋律音），
+  // 每完成一個階段（邊長格數，5×5 為第 5、10、15、20 格）播放升級提示音，並把點擊音色往上提一小階。
+  // 若頁面有載入 sfx-data.js（window.SchulteSfx，真實音檔 base64），會優先用真實音檔；否則用下方合成音。
   function ensureAudio() {
     if (!el.sound || !el.sound.checked) return null;
     try {
       const Ctx = window.AudioContext || window.webkitAudioContext;
       if (!Ctx) return null;
-      if (!audioCtx) audioCtx = new Ctx();
+      if (!audioCtx) {
+        audioCtx = new Ctx();
+        loadSamples(audioCtx);
+      }
       if (audioCtx.state === 'suspended') audioCtx.resume();
       return audioCtx;
     } catch (_) {
@@ -64,7 +70,45 @@
     }
   }
 
-  function playBeep(freq, durationSec, type, gainPeak, delaySec = 0, glideFrom = 0) {
+  // ---- 真實音檔（選用）：window.SchulteSfx = { tick, milestone, bad, finish }，值為 base64 音檔 ----
+  const samples = {};
+  function loadSamples(ctx) {
+    const data = window.SchulteSfx;
+    if (!data || typeof ctx.decodeAudioData !== 'function' || typeof window.atob !== 'function') return;
+    for (const name of ['tick', 'milestone', 'bad', 'finish']) {
+      if (typeof data[name] !== 'string' || data[name].length === 0) continue;
+      try {
+        const bin = window.atob(data[name]);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        const done = (buf) => { if (buf) samples[name] = buf; };
+        const p = ctx.decodeAudioData(bytes.buffer, done, () => {});
+        if (p && typeof p.then === 'function') p.then(done, () => {});
+      } catch (_) { /* 解碼失敗就沿用合成音 */ }
+    }
+  }
+
+  function playSample(name, rate = 1, gainPeak = 0.6) {
+    const buf = samples[name];
+    const ctx = buf && ensureAudio();
+    if (!ctx) return false;
+    try {
+      const src = ctx.createBufferSource();
+      const gain = ctx.createGain();
+      src.buffer = buf;
+      src.playbackRate.value = rate;
+      gain.gain.value = gainPeak;
+      src.connect(gain);
+      gain.connect(ctx.destination);
+      src.start(ctx.currentTime);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  // ---- 合成音（無音檔時使用）：短促撥弦／木魚感，快速起音、快速衰減、沒有長尾音 ----
+  function playPluck(freq, durationSec, gainPeak, delaySec = 0, type = 'triangle') {
     const ctx = ensureAudio();
     if (!ctx) return;
     try {
@@ -72,15 +116,11 @@
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.type = type;
-      if (glideFrom > 0) {
-        // 衝刺段：從略低音高快速上滑到目標音，製造「往上衝」的感覺
-        osc.frequency.setValueAtTime(glideFrom, now);
-        osc.frequency.exponentialRampToValueAtTime(freq, now + Math.min(0.045, durationSec * 0.6));
-      } else {
-        osc.frequency.setValueAtTime(freq, now);
-      }
+      // 起音瞬間音高略高再落回目標音，聽起來是「敲擊」而不是「嗶」
+      osc.frequency.setValueAtTime(freq * 1.5, now);
+      osc.frequency.exponentialRampToValueAtTime(freq, now + 0.012);
       gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.exponentialRampToValueAtTime(gainPeak, now + 0.008);
+      gain.gain.exponentialRampToValueAtTime(gainPeak, now + 0.002);
       gain.gain.exponentialRampToValueAtTime(0.0001, now + durationSec);
       osc.connect(gain);
       gain.connect(ctx.destination);
@@ -89,60 +129,74 @@
     } catch (_) { /* 瀏覽器限制或環境不支援時靜默忽略 */ }
   }
 
-  // 五聲音階（C 大調五聲，從 C4 爬升整整兩個八度至 C6），倒數第二格正好抵達最高點並銜接完賽琶音
-  const PENTA = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24];
-  const BASE_HZ = 261.63;
-  function progressFreq(completed, total) {
-    const r = total > 2 ? (completed - 1) / (total - 2) : 1;
-    const idx = Math.round(Math.min(1, Math.max(0, r)) * (PENTA.length - 1));
-    return BASE_HZ * Math.pow(2, PENTA[idx] / 12);
+  // 極短的雜訊「喀」聲，模擬按鍵的起音瞬間
+  let noiseBuf = null;
+  function playTick(gainPeak, delaySec = 0) {
+    const ctx = ensureAudio();
+    if (!ctx || typeof ctx.createBuffer !== 'function') return;
+    try {
+      if (!noiseBuf) {
+        const len = Math.floor(ctx.sampleRate * 0.03);
+        noiseBuf = ctx.createBuffer(1, len, ctx.sampleRate);
+        const ch = noiseBuf.getChannelData(0);
+        for (let i = 0; i < len; i++) ch[i] = (Math.random() * 2 - 1) * (1 - i / len);
+      }
+      const now = ctx.currentTime + delaySec;
+      const src = ctx.createBufferSource();
+      const filter = ctx.createBiquadFilter();
+      const gain = ctx.createGain();
+      src.buffer = noiseBuf;
+      filter.type = 'bandpass';
+      filter.frequency.value = 2400;
+      filter.Q.value = 0.8;
+      gain.gain.setValueAtTime(gainPeak, now);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.025);
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(ctx.destination);
+      src.start(now);
+    } catch (_) { /* 不支援時只保留音高部分 */ }
   }
 
-  /**
-   * 正確音效依進度分四階段疊加「能量層」：
-   *   0 起步：乾淨單音
-   *   1 加速：＋柔和五度和聲
-   *   2 升溫：主音轉亮（三角波）＋高八度泛音
-   *   3 衝刺：主音上滑＋低八度厚度，聲音最飽滿
-   */
-  function playProgressTone(completed, total) {
-    const f = progressFreq(completed, total);
-    const stage = L.soundStage(completed, total);
-    if (stage === 0) {
-      playBeep(f, 0.06, 'sine', 0.05);
-      return;
+  // 階段音高：一個八度內的五聲音階（A4 → A5），階段多寡依盤面大小平均分配
+  const STAGE_STEPS = [0, 2, 4, 7, 9, 12];
+  const CLICK_BASE_HZ = 440;
+  function stageSemitones(stage, size) {
+    const last = Math.max(1, size - 1);
+    const idx = Math.round((Math.min(stage, last) / last) * (STAGE_STEPS.length - 1));
+    return STAGE_STEPS[idx];
+  }
+
+  function playClick(completed, size) {
+    const { stage, milestone } = L.rhythmStage(completed, size);
+    const semis = stageSemitones(stage, size);
+    if (!playSample('tick', Math.pow(2, semis / 12), 0.6)) {
+      const f = CLICK_BASE_HZ * Math.pow(2, semis / 12);
+      playTick(0.05);
+      playPluck(f, 0.05, 0.08);
     }
-    if (stage === 1) {
-      playBeep(f, 0.065, 'sine', 0.052);
-      playBeep(f * 1.5, 0.06, 'sine', 0.018);
-      return;
+    if (milestone && !playSample('milestone', 1, 0.5)) {
+      // 升級提示：新階段的音高接一個大三度，短促明亮的「叮叮」
+      const f = CLICK_BASE_HZ * Math.pow(2, semis / 12);
+      playPluck(f, 0.09, 0.05, 0.05, 'sine');
+      playPluck(f * 1.26, 0.12, 0.05, 0.1, 'sine');
     }
-    if (stage === 2) {
-      playBeep(f, 0.075, 'triangle', 0.055);
-      playBeep(f * 1.5, 0.07, 'sine', 0.022);
-      playBeep(f * 2, 0.06, 'sine', 0.012);
-      return;
-    }
-    playBeep(f, 0.09, 'triangle', 0.06, 0, f * 0.92);
-    playBeep(f * 1.5, 0.085, 'sine', 0.026, 0, f * 1.5 * 0.92);
-    playBeep(f * 2, 0.08, 'sine', 0.016);
-    playBeep(f * 0.5, 0.1, 'sine', 0.03);
   }
 
   function playFeedback(kind) {
     if (kind === 'ok') {
-      if (state) playProgressTone(state.splits.length, state.total);
+      if (state) playClick(state.splits.length, state.size);
     } else if (kind === 'bad') {
-      playBeep(175, 0.1, 'triangle', 0.075);
+      // 點錯：柔和的悶聲「噗」，短而不低沉
+      if (!playSample('bad', 1, 0.5)) playPluck(330, 0.06, 0.06, 0, 'sine');
     } else if (kind === 'finish') {
-      // 完成：承接衝刺段頂點 C6 往上衝出琶音（C6→E6→G6），收在飽滿的 C 大調和弦
-      playBeep(1046.5, 0.085, 'sine', 0.055, 0);
-      playBeep(1318.51, 0.09, 'sine', 0.052, 0.065);
-      playBeep(1567.98, 0.1, 'sine', 0.045, 0.13);
-      playBeep(1318.51, 0.34, 'triangle', 0.045, 0.195);
-      playBeep(1046.5, 0.34, 'triangle', 0.05, 0.195);
-      playBeep(783.99, 0.34, 'sine', 0.032, 0.195);
-      playBeep(523.25, 0.34, 'sine', 0.032, 0.195);
+      // 完賽：輕快的四音上行（C5 E5 G5 C6），每個音都短促，沒有長尾
+      if (!playSample('finish', 1, 0.6)) {
+        playTick(0.04);
+        [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+          playPluck(f, i === 3 ? 0.22 : 0.08, 0.06, i * 0.07);
+        });
+      }
     }
   }
 
