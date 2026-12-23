@@ -290,20 +290,34 @@
     el.errors.textContent = '0';
     el.hint.textContent = `點擊盤面揭開數字（每局位置都會重新洗牌），再從 1 依序點到 ${state.total}。`;
     setVeil(true);
+    setSpeed(0);
     updateProgress();
     renderBest();
     renderHistory();
   }
 
   function tick() {
-    el.time.textContent = L.formatTime(L.elapsed(state, performance.now()));
+    const now = performance.now();
+    el.time.textContent = L.formatTime(L.elapsed(state, now));
+    if (speed > 0 && state.lastHitTime !== null && now - state.lastHitTime > SPEED_IDLE_MS) setSpeed(0);
     if (state.status === 'playing') rafId = requestAnimationFrame(tick);
   }
 
-  function flash(cell, cls) {
-    cell.classList.remove('flash-ok', 'flash-bad');
+  const FX_CLASSES = ['fx-1', 'fx-2', 'fx-3'];
+  function flash(cell, cls, tier = 0) {
+    cell.classList.remove('flash-ok', 'flash-bad', ...FX_CLASSES);
     void cell.offsetWidth; // 重新觸發動畫
     cell.classList.add(cls);
+    if (tier > 0) cell.classList.add(FX_CLASSES[tier - 1]);
+  }
+
+  /** 依點擊速度切換盤面與進度條的「節奏」氛圍：0 慢速（原本樣式）→ 3 極速連擊 */
+  let speed = 0;
+  const SPEED_IDLE_MS = 1100; // 停頓超過這段時間就退回慢速氛圍
+  function setSpeed(tier) {
+    speed = tier;
+    el.board.dataset.speed = String(tier);
+    if (el.progressTrack) el.progressTrack.dataset.speed = String(tier);
   }
 
   // 用 pointerdown 而非 click，減少觸控/放開延遲，更貼近反應時間
@@ -339,14 +353,17 @@
 
     if (result === 'wrong') {
       flash(cell, 'flash-bad');
+      setSpeed(0); // 點錯立即中斷連擊氛圍
       playFeedback('bad');
       el.errors.textContent = state.errors;
       if (navigator.vibrate) navigator.vibrate(40);
       return;
     }
 
+    const tier = L.speedTier(state.splits);
     cell.classList.add('done');
-    flash(cell, 'flash-ok');
+    flash(cell, 'flash-ok', tier);
+    setSpeed(tier);
     updateProgress();
 
     if (wasReady) {

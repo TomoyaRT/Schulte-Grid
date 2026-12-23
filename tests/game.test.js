@@ -309,6 +309,13 @@ function createHarness(initialStorage = {}) {
     return cover.dispatch('click', { detail: 1 });
   }
 
+  // 執行一次目前排定的 requestAnimationFrame 回呼
+  function runFrame() {
+    const pending = [...rafs.entries()];
+    rafs.clear();
+    for (const [, fn] of pending) fn(nowMs);
+  }
+
   function flushTimers(advanceMs = 300) {
     nowMs += advanceMs;
     for (const [id, t] of [...timers.entries()]) {
@@ -334,6 +341,7 @@ function createHarness(initialStorage = {}) {
     findCell,
     clickNumber,
     reveal,
+    runFrame,
     flushTimers,
   };
 }
@@ -554,4 +562,45 @@ test('遮罩中按 Space 可揭開；R 鍵重開後回到遮罩', () => {
   h.document.dispatch('keydown', { key: 'r' });
   assert.ok(h.el.board.classList.contains('veiled'));
   assert.equal(h.el.next.textContent, '1');
+});
+
+test('點擊越快回饋越強：慢速維持原樣，連續快點升到極速，停頓或點錯退回', () => {
+  const h = createHarness();
+  h.reveal();
+  // 慢慢點：只有原本的綠框
+  for (let n = 1; n <= 4; n++) h.clickNumber(n, 1500);
+  const slowCell = h.findCell(4);
+  assert.ok(slowCell.classList.contains('flash-ok'));
+  assert.ok(!['fx-1', 'fx-2', 'fx-3'].some((c) => slowCell.classList.contains(c)));
+  assert.equal(h.el.board.dataset.speed, '0');
+
+  // 中速
+  for (let n = 5; n <= 7; n++) h.clickNumber(n, 700);
+  assert.ok(h.findCell(7).classList.contains('fx-1'));
+  assert.equal(h.el.board.dataset.speed, '1');
+
+  // 快速
+  for (let n = 8; n <= 10; n++) h.clickNumber(n, 500);
+  assert.ok(h.findCell(10).classList.contains('fx-2'));
+  assert.equal(h.el.progressTrack.dataset.speed, '2');
+
+  // 極速連擊
+  for (let n = 11; n <= 13; n++) h.clickNumber(n, 250);
+  assert.ok(h.findCell(13).classList.contains('fx-3'));
+  assert.equal(h.el.board.dataset.speed, '3');
+
+  // 點錯立即退回
+  h.clickNumber(20, 100);
+  assert.equal(h.el.board.dataset.speed, '0');
+
+  // 再快點回到極速，然後停頓：下一幀 tick 會退回慢速
+  for (let n = 14; n <= 17; n++) h.clickNumber(n, 250);
+  assert.equal(h.el.board.dataset.speed, '3');
+  h.flushTimers(1500);
+  h.runFrame();
+  assert.equal(h.el.board.dataset.speed, '0');
+
+  // 新局重設
+  h.el.restart.dispatch('click');
+  assert.equal(h.el.board.dataset.speed, '0');
 });
