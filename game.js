@@ -6,6 +6,7 @@
 
   const el = {
     board: $('board'),
+    cover: $('cover'),
     next: $('next'),
     time: $('time'),
     errors: $('errors'),
@@ -43,6 +44,8 @@
   let state = null;
   let rafId = 0;
   let resultTimerId = 0;
+  let revealTimerId = 0;
+  let veiled = true;
   let audioCtx = null;
 
   // ---------- 音效回饋（純 Web Audio API 合成，無外部檔案） ----------
@@ -219,11 +222,45 @@
     el.progressFill.style.width = `${(completed / state.total) * 100}%`;
   }
 
+  // ---------- 開局遮罩：開始前看不到數字，避免變成記憶力挑戰 ----------
+  function setVeil(on) {
+    veiled = on;
+    el.board.classList.toggle('veiled', on);
+    el.board.inert = on; // 遮罩時盤面不可聚焦／點擊，避免 Tab 穿過去誤觸
+    if (on) el.board.setAttribute('aria-hidden', 'true');
+    else el.board.removeAttribute('aria-hidden');
+    if (el.cover) {
+      el.cover.classList.toggle('gone', !on);
+      el.cover.tabIndex = on ? 0 : -1;
+      el.cover.setAttribute('aria-hidden', on ? 'false' : 'true');
+    }
+  }
+
+  function reveal(fromKeyboard) {
+    if (!veiled || !state || state.status !== 'ready') return;
+    setVeil(false);
+    el.board.classList.add('reveal');
+    clearTimeout(revealTimerId);
+    revealTimerId = setTimeout(() => {
+      revealTimerId = 0;
+      el.board.classList.remove('reveal');
+    }, 600);
+    el.hint.textContent = `點下 1 開始計時，點到 ${state.total} 停止（按 R 可快速重開）。`;
+    // 鍵盤揭開時把焦點交給盤面，讓鍵盤玩家能直接 Tab / Enter 作答
+    if (fromKeyboard) {
+      const first = el.board.children[0];
+      if (first && typeof first.focus === 'function') first.focus({ preventScroll: true });
+    }
+  }
+
   // ---------- 盤面 ----------
   function newGame() {
     cancelAnimationFrame(rafId);
     clearTimeout(resultTimerId);
     resultTimerId = 0;
+    clearTimeout(revealTimerId);
+    revealTimerId = 0;
+    el.board.classList.remove('reveal');
     if (el.result && el.result.open && typeof el.result.close === 'function') {
       el.result.close('restart');
     }
@@ -233,7 +270,7 @@
 
     el.board.style.setProperty('--n', size);
     el.board.replaceChildren(
-      ...state.board.map((value) => {
+      ...state.board.map((value, idx) => {
         const b = document.createElement('button');
         b.type = 'button';
         b.className = 'cell';
@@ -241,6 +278,8 @@
         b.dataset.value = value;
         b.setAttribute('role', 'gridcell');
         b.setAttribute('aria-label', `數字 ${value}`);
+        // 揭開時由左上往右下的斜向波浪淡入
+        b.style.setProperty('--d', `${(Math.floor(idx / size) + (idx % size)) * 16}ms`);
         return b;
       })
     );
@@ -249,7 +288,8 @@
     el.next.textContent = '1';
     el.time.textContent = '0.00';
     el.errors.textContent = '0';
-    el.hint.textContent = `點下 1 開始計時，點到 ${state.total} 停止（按 R 可快速重開）。`;
+    el.hint.textContent = `點擊盤面揭開數字（每局位置都會重新洗牌），再從 1 依序點到 ${state.total}。`;
+    setVeil(true);
     updateProgress();
     renderBest();
     renderHistory();
@@ -269,7 +309,7 @@
   // 用 pointerdown 而非 click，減少觸控/放開延遲，更貼近反應時間
   el.board.addEventListener('pointerdown', (e) => {
     const cell = e.target.closest('.cell');
-    if (!cell || !state) return;
+    if (!cell || !state || veiled) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     e.preventDefault();
     handlePick(cell, performance.now());
@@ -280,7 +320,7 @@
     if (e.key !== 'Enter' && e.key !== ' ') return;
     if (e.repeat) return; // 長按不重複觸發，避免一次誤按累計多次錯誤
     const cell = e.target.closest('.cell');
-    if (!cell) return;
+    if (!cell || veiled) return;
     e.preventDefault();
     handlePick(cell, performance.now());
   });
@@ -422,6 +462,10 @@
   }
 
   el.restart.addEventListener('click', newGame);
+  if (el.cover) {
+    // e.detail === 0 代表由鍵盤（Enter / Space）觸發的 click
+    el.cover.addEventListener('click', (e) => reveal(e && e.detail === 0));
+  }
   if (el.themeBtn) {
     el.themeBtn.addEventListener('click', () => {
       theme = THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length];
@@ -434,9 +478,16 @@
   });
   document.addEventListener('keydown', (e) => {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
-    if (e.key !== 'r' && e.key !== 'R') return;
     const tag = e.target && e.target.tagName;
     if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+    if ((e.key === ' ' || e.key === 'Enter') && veiled && tag !== 'BUTTON' && tag !== 'SUMMARY') {
+      // 遮罩中在頁面任意處按 Space / Enter 也能揭開（按鈕上交給按鈕自己處理）
+      if (e.repeat) return;
+      e.preventDefault();
+      reveal(true);
+      return;
+    }
+    if (e.key !== 'r' && e.key !== 'R') return;
     e.preventDefault();
     newGame();
   });

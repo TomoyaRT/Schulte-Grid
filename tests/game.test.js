@@ -146,6 +146,7 @@ function createHarness(initialStorage = {}) {
   };
 
   const board = addEl('div', 'board');
+  const cover = addEl('button', 'cover');
   const next = addEl('span', 'next');
   const time = addEl('span', 'time');
   const errors = addEl('span', 'errors');
@@ -303,6 +304,11 @@ function createHarness(initialStorage = {}) {
     });
   }
 
+  // 點擊開局遮罩揭開數字（detail 1 = 滑鼠點擊）
+  function reveal() {
+    return cover.dispatch('click', { detail: 1 });
+  }
+
   function flushTimers(advanceMs = 300) {
     nowMs += advanceMs;
     for (const [id, t] of [...timers.entries()]) {
@@ -315,7 +321,7 @@ function createHarness(initialStorage = {}) {
 
   return {
     el: {
-      board, next, time, errors, best, total, hud,
+      board, cover, next, time, errors, best, total, hud,
       progressTrack, progressFill, restart, themeBtn, size, hard,
       hideNext, sound, hint, historySummary, historyList,
       result, rRating, rTime, rErrors, rAccuracy, rAvg, rFast, rSlow,
@@ -327,6 +333,7 @@ function createHarness(initialStorage = {}) {
     audioTones,
     findCell,
     clickNumber,
+    reveal,
     flushTimers,
   };
 }
@@ -338,6 +345,7 @@ test('初始化建立 5x5 盤面，開局前點錯不計錯誤並給出提示', 
   assert.equal(h.el.best.textContent, '--');
   assert.equal(h.el.progressFill.style.width, '0%');
 
+  h.reveal();
   h.clickNumber(9, 100);
   assert.equal(h.el.errors.textContent, '0');
   assert.equal(h.el.next.textContent, '1');
@@ -346,6 +354,7 @@ test('初始化建立 5x5 盤面，開局前點錯不計錯誤並給出提示', 
 
 test('完整遊玩 1 到 25（含中途誤點）正確結算、存歷史與畫分布圖', () => {
   const h = createHarness();
+  h.reveal();
 
   // 點 1 開始
   h.clickNumber(1, 0);
@@ -395,12 +404,14 @@ test('上一局按「再玩一次」後，下一局用 Esc 關閉結算不會誤
   const h = createHarness();
   h.el.size.value = '3';
   h.el.size.dispatch('change');
+  h.reveal();
 
   for (let n = 1; n <= 9; n++) h.clickNumber(n, 200);
   h.flushTimers(260);
   h.el.result.close('again');
   assert.equal(h.el.next.textContent, '1');
 
+  h.reveal();
   for (let n = 1; n <= 9; n++) h.clickNumber(n, 200);
   h.flushTimers(260);
   assert.equal(h.el.result.open, true);
@@ -414,6 +425,7 @@ test('剛完賽 250ms 內立刻按重新開始，舊的結算彈窗不會誤跳�
   const h = createHarness();
   h.el.size.value = '3';
   h.el.size.dispatch('change');
+  h.reveal();
 
   for (let n = 1; n <= 9; n++) h.clickNumber(n, 200);
   assert.equal(h.el.result.open, false);
@@ -430,6 +442,7 @@ test('剛完賽 250ms 內立刻按重新開始，舊的結算彈窗不會誤跳�
 
 test('正確音效隨進度由低到高、能量層逐段疊加，衝刺段有上滑音', () => {
   const h = createHarness();
+  h.reveal();
   const perPick = [];
   for (let n = 1; n <= 24; n++) {
     const before = h.audioTones.length;
@@ -470,12 +483,14 @@ test('設定切換、主題循環與重載持久化，以及 R 鍵快速重開',
   assert.equal(h.document.documentElement.getAttribute('data-theme'), 'dark');
 
   // 開始一局並用 R 鍵重開
+  h.reveal();
   h.clickNumber(1, 0);
   assert.equal(h.el.next.textContent, '2');
   h.document.dispatch('keydown', { key: 'r' });
   assert.equal(h.el.next.textContent, '1');
 
   // 在 input 上按 R 不會誤觸重開
+  h.reveal();
   h.clickNumber(1, 0);
   h.document.dispatch('keydown', { key: 'r', target: h.el.size });
   assert.equal(h.el.next.textContent, '2');
@@ -487,4 +502,56 @@ test('設定切換、主題循環與重載持久化，以及 R 鍵快速重開',
   assert.equal(h2.el.hideNext.checked, true);
   assert.equal(h2.document.documentElement.getAttribute('data-theme'), 'dark');
   assert.equal(h2.el.themeBtn.textContent, '主題：深色');
+});
+
+test('開局遮罩：揭開前看不到也點不到數字，每局重開都重新遮住並重新洗牌', () => {
+  const h = createHarness();
+  assert.ok(h.el.board.classList.contains('veiled'));
+  assert.equal(h.el.board.inert, true);
+  assert.equal(h.el.cover.classList.contains('gone'), false);
+
+  // 遮罩中點數字無效
+  h.clickNumber(1, 100);
+  assert.equal(h.el.next.textContent, '1');
+  assert.equal(h.findCell(1).classList.contains('done'), false);
+
+  h.reveal();
+  assert.equal(h.el.board.classList.contains('veiled'), false);
+  assert.equal(h.el.board.inert, false);
+  assert.ok(h.el.cover.classList.contains('gone'));
+  assert.ok(h.el.board.classList.contains('reveal'));
+  h.flushTimers(700);
+  assert.equal(h.el.board.classList.contains('reveal'), false, '揭開動畫結束後移除 class');
+
+  h.clickNumber(1, 100);
+  assert.equal(h.el.next.textContent, '2');
+  // 遊戲中再點遮罩不會有作用
+  h.reveal();
+  assert.equal(h.el.next.textContent, '2');
+
+  // 連續重開多次：每次都重新遮住，且至少有一次排列不同（25! 種排列，重複機率可忽略）
+  const layouts = new Set();
+  for (let k = 0; k < 5; k++) {
+    h.el.restart.dispatch('click');
+    assert.ok(h.el.board.classList.contains('veiled'));
+    assert.equal(h.el.board.inert, true);
+    layouts.add(h.el.board.children.map((c) => c.dataset.value).join(','));
+  }
+  assert.ok(layouts.size > 1);
+});
+
+test('遮罩中按 Space 可揭開；R 鍵重開後回到遮罩', () => {
+  const h = createHarness();
+  h.document.dispatch('keydown', { key: ' ' });
+  assert.equal(h.el.board.classList.contains('veiled'), false);
+  h.clickNumber(1, 50);
+  assert.equal(h.el.next.textContent, '2');
+
+  // 遊戲中按 Space 不會有副作用
+  h.document.dispatch('keydown', { key: ' ' });
+  assert.equal(h.el.next.textContent, '2');
+
+  h.document.dispatch('keydown', { key: 'r' });
+  assert.ok(h.el.board.classList.contains('veiled'));
+  assert.equal(h.el.next.textContent, '1');
 });

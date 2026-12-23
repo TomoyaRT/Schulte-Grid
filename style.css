@@ -130,7 +130,7 @@ html, body {
   user-select: none;
   touch-action: manipulation;
   padding: 0;
-  transition: background-color .12s, color .12s;
+  transition: background-color .12s, color .12s, filter .2s;
 }
 .cell:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
 
@@ -139,8 +139,68 @@ html, body {
 /* 困難模式：點對外觀不變 */
 .board.hard .cell.done { background: var(--cell); color: var(--text); }
 
-.cell.flash-ok { animation: ok .25s ease-out; }
-.cell.flash-bad { animation: bad .3s ease-out; }
+/* 開局遮罩：數字完全不可見（透明字＋模糊），霧面玻璃蓋在盤面上 */
+.board.veiled .cell {
+  color: transparent;
+  filter: blur(3px);
+}
+.board.reveal .cell {
+  animation: cell-in .32s cubic-bezier(.2, .8, .3, 1) both;
+  animation-delay: var(--d, 0ms);
+}
+@keyframes cell-in {
+  from { opacity: 0; transform: scale(.86); filter: blur(4px); }
+  to   { opacity: 1; transform: scale(1); filter: blur(0); }
+}
+
+.cover {
+  position: absolute;
+  inset: -4px;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 1px solid color-mix(in srgb, var(--cell-border) 70%, transparent);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--card) 55%, transparent);
+  -webkit-backdrop-filter: blur(14px) saturate(1.1);
+  backdrop-filter: blur(14px) saturate(1.1);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+  transition: opacity .28s ease, transform .28s ease, visibility 0s linear 0s;
+}
+.cover:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.cover-title {
+  font-size: 1.6rem;
+  font-weight: 800;
+  padding: 10px 26px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  box-shadow: 0 6px 20px color-mix(in srgb, var(--accent) 35%, transparent);
+  animation: cover-breathe 2.2s ease-in-out infinite;
+}
+.cover-sub { font-size: .9rem; color: var(--muted); padding: 0 16px; text-align: center; }
+.cover-key { font-size: .75rem; color: var(--muted); opacity: .8; }
+.cover:hover .cover-title { filter: brightness(1.08); }
+.cover.gone {
+  opacity: 0;
+  transform: scale(1.04);
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity .24s ease, transform .24s ease, visibility 0s linear .24s;
+}
+@keyframes cover-breathe {
+  0%, 100% { transform: scale(1); }
+  50%      { transform: scale(1.04); }
+}
+
+/* 點擊回饋（放在揭開動畫之後且選擇器更具體，確保不被 reveal 覆蓋） */
+.board .cell.flash-ok { animation: ok .25s ease-out; }
+.board .cell.flash-bad { animation: bad .3s ease-out; }
 
 @keyframes ok {
   from { box-shadow: inset 0 0 0 3px var(--ok); }
@@ -295,5 +355,8 @@ html, body {
 
 @media (prefers-reduced-motion: reduce) {
   .cell, .progress-fill, .btn { transition: none; }
-  .cell.flash-ok, .cell.flash-bad { animation-duration: .01s; }
+  .board .cell.flash-ok, .board .cell.flash-bad { animation-duration: .01s; }
+  .board.reveal .cell { animation: none; }
+  .cover, .cover.gone { transition: none; }
+  .cover-title { animation: none; }
 }
