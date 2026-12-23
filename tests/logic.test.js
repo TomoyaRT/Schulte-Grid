@@ -56,6 +56,27 @@ test('依序點完 1..25 會結束並計時與計算摘要', () => {
   assert.equal(summary.averageMs, summary.ms / 24);
 });
 
+test('start：按下開始立即計時，找 1 的時間計入成績與統計', () => {
+  const g = L.createGame(3);
+  assert.equal(L.start(g, 1000), true);
+  assert.equal(g.status, 'playing');
+  assert.equal(L.elapsed(g, 1600), 600, '還沒點 1 就已經在計時');
+  assert.equal(L.start(g, 2000), false, '已開始不可重設起點');
+  assert.equal(L.pick(g, 5, 1200).result, 'wrong', '開始後點錯算錯誤');
+  assert.equal(L.pick(g, 1, 1800).result, 'correct');
+  assert.equal(g.splits[0], 800, '數字 1 的耗時 = 從開始到點下 1');
+  let t = 1800;
+  for (let n = 2; n <= 9; n++) L.pick(g, n, (t += 100));
+  assert.equal(g.status, 'finished');
+  const s = L.summarize(g);
+  assert.equal(s.ms, 2600 - 1000);
+  assert.equal(s.splits.length, 9);
+  assert.equal(s.splits[0].number, 1);
+  assert.equal(s.slowest.number, 1);
+  assert.equal(s.averageMs, 1600 / 9);
+  assert.equal(L.start(g, 5000), false, '完成後不可再開始');
+});
+
 test('開始前點錯不算錯誤、也不開始計時', () => {
   const g = L.createGame(5);
   assert.equal(L.pick(g, 7, 0).result, 'ignored');
@@ -92,14 +113,27 @@ test('elapsed 與 splits 不會因時間回退變負數', () => {
   assert.equal(g.splits[1], 0);
 });
 
-test('ratePerformance 依 5x5 基準給出合理分級', () => {
-  assert.equal(L.ratePerformance(5, 12000).tier, 'S');
-  assert.equal(L.ratePerformance(5, 18000).tier, 'A');
-  assert.equal(L.ratePerformance(5, 28000).tier, 'B');
-  assert.equal(L.ratePerformance(5, 40000).tier, 'C');
-  assert.equal(L.ratePerformance(5, 55000).tier, 'D');
-  // 3x3 有 8 個切換（為 5x5 的 1/3），4000ms 相當於 5x5 的 12000ms → S
-  assert.equal(L.ratePerformance(3, 4000).tier, 'S');
+test('ratePerformance 分成 SSS／SS／S／A／B／C／D／E 八級（5x5 基準，其他尺寸按格數換算）', () => {
+  const cases = [
+    [5000, 'SSS'], [7999, 'SSS'], [8000, 'SS'], [10000, 'SS'], [11000, 'S'], [14000, 'S'],
+    [15000, 'A'], [18000, 'A'], [19000, 'B'], [23000, 'B'], [24000, 'C'], [31000, 'C'],
+    [32000, 'D'], [44000, 'D'], [45000, 'E'], [120000, 'E'],
+  ];
+  for (const [ms, tier] of cases) assert.equal(L.ratePerformance(5, ms).tier, tier, `5x5 ${ms}ms`);
+  // 8 級各有中文說明
+  const tiers = new Set();
+  for (const [ms] of cases) {
+    const r = L.ratePerformance(5, ms);
+    assert.ok(r.label && r.label.length > 0);
+    tiers.add(r.tier);
+  }
+  assert.deepEqual([...tiers], ['SSS', 'SS', 'S', 'A', 'B', 'C', 'D', 'E']);
+  // 3x3 有 9 格（為 5x5 的 9/25），9000ms 相當於 5x5 的 25000ms → C；2700ms ≈ 7500ms → SSS
+  assert.equal(L.ratePerformance(3, 9000).tier, 'C');
+  assert.equal(L.ratePerformance(3, 2700).tier, 'SSS');
+  // 7x7 49 格：39200ms ≈ 5x5 的 20000ms → B
+  assert.equal(L.ratePerformance(7, 39200).tier, 'B');
+  assert.equal(L.ratePerformance(5, 0).tier, 'SSS');
 });
 
 test('addHistory 與 historyAverage 正確截斷並計算平均', () => {

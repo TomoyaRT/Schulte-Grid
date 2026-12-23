@@ -309,31 +309,13 @@ html, body {
   100% { transform: translateX(0); }
 }
 
-.controls {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px 16px;
-  align-items: center;
-  justify-content: center;
-}
-.opt { font-size: .9rem; color: var(--muted); display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
-.opt input[type="checkbox"] { accent-color: var(--accent); }
-.opt select {
-  font: inherit;
-  padding: 5px 8px;
-  border-radius: 6px;
-  background: var(--card-solid);
-  color: var(--text);
-  border: 1px solid var(--cell-border);
-}
-
 .btn {
   font: inherit;
   border: 0;
   border-radius: 8px;
   padding: 10px 18px;
   cursor: pointer;
-  transition: opacity .12s, transform .08s;
+  transition: opacity .12s, transform .08s, border-color .15s, background-color .15s, color .15s, box-shadow .15s;
 }
 .btn:active { transform: scale(.98); }
 .btn.primary {
@@ -351,6 +333,116 @@ html, body {
 }
 .btn:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 
+/* 下方三個控制項（重新開始／方格大小／音效開關）統一寬高、圓角與字級 */
+.controls {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  width: 100%;
+  margin: 0 auto;
+}
+.btn.ctrl {
+  box-sizing: border-box;
+  width: 100%;
+  height: 44px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: .95rem;
+  line-height: 1;
+  white-space: nowrap;
+}
+.btn.secondary.ctrl { border-color: var(--cell-border); font-weight: 600; }
+.btn.secondary.ctrl:hover { border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
+
+/* 方格大小：去掉原生下拉外觀，改成與按鈕同款，右側自繪箭頭（使用 block 避免部分瀏覽器 flex 影響 select 置中） */
+.btn.secondary.ctrl.ctrl-select {
+  display: block;
+  appearance: none;
+  -webkit-appearance: none;
+  line-height: 42px;
+  text-align: center;
+  text-align-last: center;
+  padding: 0 28px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%238b9bbd' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  background-size: 12px 8px;
+}
+.ctrl-select option { background: var(--card-solid); color: var(--text); }
+
+/* 音效開關：開啟時青藍亮框，關閉時暗灰虛線與降低不透明度的低調樣式（獨立規則區塊同時相容 :has 與 .is-off 降級） */
+.btn.secondary.ctrl.sound-toggle { position: relative; user-select: none; }
+.sound-toggle .sound-off { display: none; }
+.btn.secondary.ctrl.sound-toggle:not(.is-off) {
+  border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+  background: color-mix(in srgb, var(--accent) 14%, var(--cell-flat));
+  color: var(--accent);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+.btn.secondary.ctrl.sound-toggle:not(.is-off):hover {
+  border-color: color-mix(in srgb, var(--accent) 85%, transparent);
+  background: color-mix(in srgb, var(--accent) 20%, var(--cell-flat));
+}
+.btn.secondary.ctrl.sound-toggle.is-off {
+  background: var(--done);
+  border-style: dashed;
+  border-color: rgb(139 155 189 / .28);
+  color: var(--muted);
+  box-shadow: none;
+  opacity: .78;
+}
+.btn.secondary.ctrl.sound-toggle.is-off:hover {
+  border-color: rgb(139 155 189 / .55);
+  opacity: .95;
+}
+.btn.secondary.ctrl.sound-toggle:has(input:checked) {
+  border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+  background: color-mix(in srgb, var(--accent) 14%, var(--cell-flat));
+  color: var(--accent);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+.btn.secondary.ctrl.sound-toggle:has(input:checked):hover {
+  border-color: color-mix(in srgb, var(--accent) 85%, transparent);
+  background: color-mix(in srgb, var(--accent) 20%, var(--cell-flat));
+}
+.btn.secondary.ctrl.sound-toggle:has(input:not(:checked)) {
+  background: var(--done);
+  border-style: dashed;
+  border-color: rgb(139 155 189 / .28);
+  color: var(--muted);
+  box-shadow: none;
+  opacity: .78;
+}
+.btn.secondary.ctrl.sound-toggle:has(input:not(:checked)):hover {
+  border-color: rgb(139 155 189 / .55);
+  opacity: .95;
+}
+.sound-toggle input:not(:checked) ~ .sound-on { display: none; }
+.sound-toggle input:not(:checked) ~ .sound-off { display: inline; }
+.sound-toggle:has(input:focus-visible) { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+@media (max-width: 400px) {
+  .controls { gap: 8px; }
+  .btn.ctrl { padding: 0 8px; font-size: .85rem; }
+  .btn.secondary.ctrl.ctrl-select { padding: 0 22px; background-position: right 8px center; }
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 .dialog-actions {
   display: flex;
   gap: 10px;
@@ -358,6 +450,7 @@ html, body {
 }
 
 .hint { text-align: center; color: var(--muted); font-size: .85rem; margin: 0; }
+.hint:empty { display: none; } /* 沒有提示時不佔版面 */
 
 .history {
   background: var(--card);
@@ -448,11 +541,19 @@ html, body {
   font-weight: 700;
   letter-spacing: .02em;
 }
+/* 八級評級：SSS 金色光暈 → SS 金 → S 綠 → A 青藍 → B 靛紫 → C 琥珀 → D 淺灰藍 → E 暗灰 */
+.rating-badge.tier-sss {
+  background: linear-gradient(135deg, var(--warn) 0%, var(--streak) 100%);
+  color: #1a1203;
+  box-shadow: 0 0 14px color-mix(in srgb, var(--streak) 55%, transparent);
+}
+.rating-badge.tier-ss { background: color-mix(in srgb, var(--warn) 22%, transparent); color: var(--warn); }
 .rating-badge.tier-s { background: color-mix(in srgb, var(--ok) 18%, transparent); color: var(--ok); }
 .rating-badge.tier-a { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); }
-.rating-badge.tier-b { background: color-mix(in srgb, var(--warn) 18%, transparent); color: var(--warn); }
-.rating-badge.tier-c,
-.rating-badge.tier-d { background: var(--done); color: var(--muted); }
+.rating-badge.tier-b { background: color-mix(in srgb, var(--accent-2) 20%, transparent); color: var(--accent-2); }
+.rating-badge.tier-c { background: color-mix(in srgb, var(--streak) 14%, transparent); color: #fcd9a0; }
+.rating-badge.tier-d { background: rgb(139 155 189 / .16); color: #b8c6e0; }
+.rating-badge.tier-e { background: var(--done); color: var(--muted); border: 1px solid rgb(125 170 255 / .12); }
 
 .chart-wrap {
   margin: 0 0 16px;

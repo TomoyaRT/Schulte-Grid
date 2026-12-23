@@ -1,5 +1,5 @@
 /*
- * 舒爾特方格核心邏輯（純函式，不碰 DOM）
+ * 數字反應力核心邏輯（純函式，不碰 DOM）
  * 瀏覽器中掛在 window.SchulteLogic；Node 中用 require 載入以便測試。
  */
 (function (root, factory) {
@@ -46,13 +46,30 @@
       lastHitTime: null,
       errors: 0,
       splits: [], // 每個數字花費的毫秒數，splits[n-1] 對應數字 n
+      timedFromStart: false, // true：按下開始就計時，找數字 1 的時間也算進成績
     };
   }
 
   /**
+   * 按下「開始」立即開始計時（ready → playing）。之後點對 1 記錄的是找 1 花的時間，
+   * 開始後點錯任何格子都算錯誤。回傳是否成功開始。
+   */
+  function start(state, now) {
+    if (state.status !== 'ready') return false;
+    state.status = 'playing';
+    state.startTime = now;
+    state.lastHitTime = now;
+    state.timedFromStart = true;
+    return true;
+  }
+
+  /** 統計時第一個要算進去的 splits 索引：按開始就計時時含數字 1，否則數字 1 只是起點 */
+  const firstSplit = (state) => (state.timedFromStart ? 0 : 1);
+
+  /**
    * 處理一次點擊。會就地更新 state 並回傳結果：
    *   { result: 'correct' | 'wrong' | 'finished' | 'ignored', value }
-   * 規則：點下 1 才開始計時；遊戲未開始時點錯不算錯誤；完成後的點擊忽略。
+   * 規則：未呼叫 start 時點下 1 才開始計時；遊戲未開始時點錯不算錯誤；完成後的點擊忽略。
    */
   function pick(state, value, now) {
     if (state.status === 'finished') return { result: 'ignored', value };
@@ -93,10 +110,10 @@
     return Math.max(0, end - state.startTime);
   }
 
-  /** 找出卡最久的數字（不含起點 1） */
+  /** 找出卡最久的數字（數字 1 只是起點時不含 1） */
   function slowest(state) {
     let best = null;
-    for (let i = 1; i < state.splits.length; i++) {
+    for (let i = firstSplit(state); i < state.splits.length; i++) {
       if (best === null || state.splits[i] > best.ms) {
         best = { number: i + 1, ms: state.splits[i] };
       }
@@ -104,10 +121,10 @@
     return best;
   }
 
-  /** 找出最快的數字（不含起點 1） */
+  /** 找出最快的數字（數字 1 只是起點時不含 1） */
   function fastest(state) {
     let best = null;
-    for (let i = 1; i < state.splits.length; i++) {
+    for (let i = firstSplit(state); i < state.splits.length; i++) {
       if (best === null || state.splits[i] < best.ms) {
         best = { number: i + 1, ms: state.splits[i] };
       }
@@ -115,9 +132,9 @@
     return best;
   }
 
-  /** 平均每個切換耗時（毫秒，不含起點 1） */
+  /** 平均每個數字耗時（毫秒；數字 1 只是起點時不含 1） */
   function averageSplit(state) {
-    const count = state.splits.length - 1;
+    const count = state.splits.length - firstSplit(state);
     if (count <= 0) return 0;
     return elapsed(state, state.lastHitTime ?? state.startTime) / count;
   }
@@ -131,17 +148,25 @@
   }
 
   /**
-   * 依方格大小與完賽毫秒數給出訓練參考評級（以標準 5×5 基準按格數等比換算）。
-   * 5×5 基準：<15s 頂尖、15–22s 優秀、22–32s 良好、32–45s 穩健、>45s 暖身。
+   * 成績分級（由高到低 SSS、SS、S、A、B、C、D、E），門檻為 5×5 的完賽毫秒數上限（未達即屬該級）。
+   * 計時從按下開始算起、共找 N² 個數字，其他尺寸依格數等比換算成 5×5（3×3 的 9 秒 ≈ 5×5 的 25 秒）。
    */
+  const RATING_TIERS = [
+    { tier: 'SSS', limit: 8000, label: '神速反應' },
+    { tier: 'SS', limit: 11000, label: '超凡反應' },
+    { tier: 'S', limit: 15000, label: '頂尖專注' },
+    { tier: 'A', limit: 19000, label: '優秀反應' },
+    { tier: 'B', limit: 24000, label: '穩定良好' },
+    { tier: 'C', limit: 32000, label: '持續進步' },
+    { tier: 'D', limit: 45000, label: '熱身練習' },
+    { tier: 'E', limit: Infinity, label: '起步練習' },
+  ];
+
   function ratePerformance(size, ms) {
-    const transitions = Math.max(1, size * size - 1);
-    const normalized5x5 = (ms / transitions) * 24;
-    if (normalized5x5 < 15000) return { tier: 'S', label: '頂尖專注' };
-    if (normalized5x5 < 22000) return { tier: 'A', label: '優秀反應' };
-    if (normalized5x5 < 32000) return { tier: 'B', label: '穩定良好' };
-    if (normalized5x5 < 45000) return { tier: 'C', label: '持續進步' };
-    return { tier: 'D', label: '熱身練習' };
+    const cells = Math.max(1, size * size);
+    const normalized5x5 = (Math.max(0, ms) / cells) * 25;
+    const hit = RATING_TIERS.find((r) => normalized5x5 < r.limit) || RATING_TIERS[RATING_TIERS.length - 1];
+    return { tier: hit.tier, label: hit.label };
   }
 
   /** 結算摘要 */
@@ -155,8 +180,8 @@
       slowest: slowest(state),
       fastest: fastest(state),
       rating: ratePerformance(state.size, ms),
-      splits: state.splits.slice(1).map((stepMs, idx) => ({
-        number: idx + 2,
+      splits: state.splits.slice(firstSplit(state)).map((stepMs, idx) => ({
+        number: idx + firstSplit(state) + 1,
         ms: stepMs,
       })),
     };
@@ -221,6 +246,7 @@
     shuffle,
     createBoard,
     createGame,
+    start,
     pick,
     elapsed,
     slowest,

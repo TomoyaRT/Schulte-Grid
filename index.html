@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="color-scheme" content="dark" />
   <meta name="theme-color" content="#070b18" />
-  <title>舒爾特方格 Schulte Grid</title>
+  <title>數字反應力</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -13,8 +13,8 @@
     <header class="top">
       <div class="top-row">
         <div>
-          <h1>舒爾特方格</h1>
-          <p class="sub">用餘光依序找出 1 → <span id="total">25</span></p>
+          <h1>數字反應力</h1>
+          <p class="sub">依序找出 1 → <span id="total">25</span></p>
         </div>
       </div>
     </header>
@@ -43,29 +43,32 @@
     </div>
 
     <section class="board-wrap">
-      <div id="board" class="board" role="grid" aria-label="舒爾特方格盤面"></div>
+      <div id="board" class="board" role="grid" aria-label="數字反應力盤面"></div>
       <button id="cover" class="cover" type="button" aria-describedby="coverSub">
         <span class="cover-title">點擊開始</span>
-        <span class="cover-sub" id="coverSub">數字位置已重新洗牌，揭開後從 1 依序點到最後</span>
+        <span class="cover-sub" id="coverSub">數字位置已重新洗牌，按下即開始計時，從 1 依序點到最後</span>
         <span class="cover-key">或按 Space / Enter</span>
       </button>
     </section>
 
     <section class="controls">
-      <button id="restart" class="btn primary" type="button">重新開始</button>
-      <label class="opt">
-        <select id="size" aria-label="方格大小">
-          <option value="3">3×3</option>
-          <option value="4">4×4</option>
-          <option value="5" selected>5×5</option>
-          <option value="6">6×6</option>
-          <option value="7">7×7</option>
-        </select>
+      <button id="restart" class="btn primary ctrl" type="button">重新開始</button>
+      <select id="size" class="btn secondary ctrl ctrl-select" aria-label="方格大小">
+        <option value="3">3×3</option>
+        <option value="4">4×4</option>
+        <option value="5" selected>5×5</option>
+        <option value="6">6×6</option>
+        <option value="7">7×7</option>
+      </select>
+      <label class="btn secondary ctrl sound-toggle">
+        <input type="checkbox" id="sound" class="sr-only" checked />
+        <span class="sound-on" aria-hidden="true">🔊 音效：開</span>
+        <span class="sound-off" aria-hidden="true">🔇 音效：關</span>
+        <span class="sr-only">音效回饋</span>
       </label>
-      <label class="opt"><input type="checkbox" id="sound" checked /> 音效回饋</label>
     </section>
 
-    <p class="hint" id="hint" role="status" aria-live="polite">點擊盤面揭開數字，點下 1 開始計時，點到最後一個停止（按 R 可快速重開）。</p>
+    <p class="hint" id="hint" role="status" aria-live="polite"></p>
 
     <details id="historyPanel" class="history">
       <summary id="historySummary">近期紀錄（尚無成績）</summary>
@@ -84,7 +87,7 @@
         <li id="rBestLine"></li>
       </ul>
       <div class="chart-wrap">
-        <p class="chart-title">各數字反應時間分布（2 → <span id="rTotal">25</span>）</p>
+        <p class="chart-title">各數字反應時間分布（1 → <span id="rTotal">25</span>）</p>
         <div id="rChart" class="split-chart" aria-label="各數字反應時間分布圖"></div>
       </div>
       <form method="dialog" class="dialog-actions">

@@ -1,4 +1,4 @@
-/* 舒爾特方格 UI 層：負責 DOM、事件、計時顯示與最佳成績 */
+/* 數字反應力 UI 層：負責 DOM、事件、計時顯示與最佳成績 */
 (function () {
   'use strict';
   const L = window.SchulteLogic;
@@ -251,6 +251,10 @@
   function reveal(fromKeyboard) {
     if (!veiled || !state || state.status !== 'ready') return;
     ensureAudio(); // 在開局點擊手勢預熱音效，降低點下 1 時的冷啟動延遲
+    // 按下「開始」（點遮罩或 Space / Enter）就立即開始計時，找數字 1 的時間也算進成績
+    L.start(state, performance.now());
+    cancelAnimationFrame(rafId);
+    rafId = requestAnimationFrame(tick);
     setVeil(false);
     el.board.classList.add('reveal');
     clearTimeout(revealTimerId);
@@ -258,7 +262,7 @@
       revealTimerId = 0;
       el.board.classList.remove('reveal');
     }, 600);
-    el.hint.textContent = `點下 1 開始計時，點到 ${state.total} 停止（按 R 可快速重開）。`;
+    el.hint.textContent = '';
     // 鍵盤揭開時把焦點交給盤面，讓鍵盤玩家能直接 Tab / Enter 作答
     if (fromKeyboard) {
       const first = el.board.children[0];
@@ -387,10 +391,7 @@
     setSpeed(tier);
     updateProgress();
 
-    if (wasReady) {
-      el.hint.textContent = '保持視線放鬆，用餘光找下一個數字。';
-      rafId = requestAnimationFrame(tick);
-    }
+    if (wasReady) rafId = requestAnimationFrame(tick); // 防禦：未經揭開就開局時，仍由點下 1 啟動計時
 
     if (result === 'finished') {
       cancelAnimationFrame(rafId);
@@ -463,6 +464,12 @@
   }
 
   // ---------- 設定 ----------
+  function syncSoundState() {
+    if (!el.sound || typeof el.sound.closest !== 'function') return;
+    const toggle = el.sound.closest('.sound-toggle');
+    if (toggle) toggle.classList.toggle('is-off', !el.sound.checked);
+  }
+
   function saveSettings() {
     store.set(SETTINGS_KEY, {
       size: el.size.value,
@@ -472,10 +479,12 @@
 
   function loadSettings() {
     const s = store.get(SETTINGS_KEY, null);
-    if (!s) return;
-    if ([...el.size.options].some((o) => o.value === String(s.size))) el.size.value = String(s.size);
-    if (el.sound) el.sound.checked = s.sound !== false;
-    // 舊版的 hard / hideNext / theme 欄位已無對應功能，直接忽略
+    if (s) {
+      if ([...el.size.options].some((o) => o.value === String(s.size))) el.size.value = String(s.size);
+      if (el.sound) el.sound.checked = s.sound !== false;
+      // 舊版的 hard / hideNext / theme 欄位已無對應功能，直接忽略
+    }
+    syncSoundState();
   }
 
   el.restart.addEventListener('click', (e) => {
@@ -511,7 +520,7 @@
     newGame();
   });
   el.size.addEventListener('change', () => { saveSettings(); newGame(); });
-  if (el.sound) el.sound.addEventListener('change', saveSettings);
+  if (el.sound) el.sound.addEventListener('change', () => { syncSoundState(); saveSettings(); });
 
   loadSettings();
   newGame();
