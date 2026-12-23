@@ -42,12 +42,13 @@
     </div>
 
     <section class="board-wrap">
-      <div id="board" class="board" role="grid" aria-label="舒爾特方格盤面"></div>
+      <div id="board" class="board" role="group" aria-label="舒爾特方格盤面（可用方向鍵移動、Enter 選取）" data-status="ready"></div>
       <div id="fixation" class="fixation" aria-hidden="true"></div>
     </section>
 
     <section class="controls">
       <button id="restart" class="btn primary" type="button">重新開始</button>
+      <button id="showResult" class="btn secondary" type="button" hidden>查看結算</button>
       <label class="opt">
         <select id="size" aria-label="方格大小">
           <option value="3">3×3</option>
@@ -83,11 +84,11 @@
       </ul>
       <div class="chart-wrap">
         <p class="chart-title">各數字反應時間分布（2 → <span id="rTotal">25</span>）</p>
-        <div id="rChart" class="split-chart" aria-label="各數字反應時間分布圖"></div>
+        <div id="rChart" class="split-chart" role="img" aria-label="各數字反應時間分布圖"></div>
       </div>
       <form method="dialog" class="dialog-actions">
         <button class="btn secondary" id="closeResult" value="close">關閉檢視</button>
-        <button class="btn primary" id="again" value="again">再玩一次</button>
+        <button class="btn primary" id="again" value="again" autofocus>再玩一次</button>
       </form>
     </dialog>
   </main>

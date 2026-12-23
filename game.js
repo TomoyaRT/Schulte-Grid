@@ -36,6 +36,8 @@
     rBestLine: $('rBestLine'),
     rTotal: $('rTotal'),
     rChart: $('rChart'),
+    again: $('again'),
+    showResult: $('showResult'),
   };
 
   const SETTINGS_KEY = 'schulte.settings';
@@ -45,6 +47,7 @@
   let state = null;
   let rafId = 0;
   let resultTimerId = 0;
+  let enterTimerId = 0;
   let audioCtx = null;
 
   // ---------- 音效回饋（純 Web Audio API 合成，無外部檔案） ----------
@@ -54,7 +57,6 @@
       const Ctx = window.AudioContext || window.webkitAudioContext;
       if (!Ctx) return null;
       if (!audioCtx) audioCtx = new Ctx();
-      if (audioCtx.state === 'suspended') audioCtx.resume();
       return audioCtx;
     } catch (_) {
       return null;
@@ -64,6 +66,18 @@
   function playBeep(freq, durationSec, type, gainPeak, delaySec = 0) {
     const ctx = ensureAudio();
     if (!ctx) return;
+    // 首次點擊時 AudioContext 仍在 suspended，resume() 是非同步的；
+    // 立刻排程會被瀏覽器吞掉，所以等喚醒完成再播。
+    if (ctx.state === 'suspended' && typeof ctx.resume === 'function') {
+      Promise.resolve(ctx.resume())
+        .then(() => scheduleBeep(ctx, freq, durationSec, type, gainPeak, delaySec))
+        .catch(() => {});
+      return;
+    }
+    scheduleBeep(ctx, freq, durationSec, type, gainPeak, delaySec);
+  }
+
+  function scheduleBeep(ctx, freq, durationSec, type, gainPeak, delaySec) {
     try {
       const now = ctx.currentTime + delaySec;
       const osc = ctx.createOscillator();
@@ -112,14 +126,18 @@
   const bestKey = () => `schulte.best.${state.size}.${modeTag()}`;
   const historyKey = () => `schulte.history.${state.size}.${modeTag()}`;
 
+  // 本機資料可能被手動改壞或來自舊版本，一律經過清洗再使用
+  const readBest = () => L.sanitizeBest(store.get(bestKey(), null));
+  const readHistory = () => L.sanitizeHistory(store.get(historyKey(), []));
+
   function renderBest() {
-    const best = store.get(bestKey(), null);
+    const best = readBest();
     el.best.textContent = best === null ? '--' : `${L.formatTime(best)}s`;
   }
 
   function renderHistory() {
     if (!el.historySummary || !el.historyList || !state) return;
-    const list = store.get(historyKey(), []);
+    const list = readHistory();
     const modeLabel = el.hard.checked ? '困難' : '一般';
     const avg = L.historyAverage(list);
     if (list.length === 0) {
@@ -180,23 +198,31 @@
     if (el.result && el.result.open && typeof el.result.close === 'function') {
       el.result.close('restart');
     }
+    if (el.showResult) el.showResult.hidden = true;
 
     const size = Number(el.size.value);
     state = L.createGame(size);
 
     el.board.style.setProperty('--n', size);
     el.board.replaceChildren(
-      ...state.board.map((value) => {
+      ...state.board.map((value, idx) => {
         const b = document.createElement('button');
         b.type = 'button';
         b.className = 'cell';
         b.textContent = value;
         b.dataset.value = value;
-        b.setAttribute('role', 'gridcell');
+        b.style.setProperty('--i', idx);
         b.setAttribute('aria-label', `數字 ${value}`);
         return b;
       })
     );
+    setStatus('ready');
+    lastPick = { cell: null, at: -Infinity };
+    // 洗牌進場過場：每格依序淡入縮放，讓玩家清楚看到盤面已刷新
+    el.board.classList.remove('celebrate');
+    pulse(el.board, 'entering');
+    clearTimeout(enterTimerId);
+    enterTimerId = setTimeout(() => el.board.classList.remove('entering'), 30 * state.total + 400);
 
     el.total.textContent = state.total;
     el.next.textContent = '1';
@@ -214,18 +240,62 @@
   }
 
   function flash(cell, cls) {
-    cell.classList.remove('flash-ok', 'flash-bad');
+    cell.classList.remove('flash-ok', 'flash-bad', 'flash-nudge', 'cue');
     void cell.offsetWidth; // 重新觸發動畫
     cell.classList.add(cls);
   }
 
+  // pointerdown 的 preventDefault 會阻止焦點移動；若焦點還留在剛操作過的
+  // 設定（select / checkbox），之後按 R 會被攔截、按空白鍵還會誤切設定並重開盤面。
+  // 所以點盤面時主動讓盤面外的控制項失焦。
+  function releaseControlFocus() {
+    const active = document.activeElement;
+    if (!active || typeof active.blur !== 'function') return;
+    if (active === document.body || el.board.contains(active)) return;
+    const tag = active.tagName;
+    if (tag === 'INPUT' || tag === 'SELECT' || tag === 'BUTTON' || tag === 'TEXTAREA') active.blur();
+  }
+
   // 用 pointerdown 而非 click，減少觸控/放開延遲，更貼近反應時間
+  let lastPick = { cell: null, at: -Infinity };
   el.board.addEventListener('pointerdown', (e) => {
     const cell = e.target.closest('.cell');
     if (!cell || !state) return;
+    if (e.isPrimary === false) return; // 多指觸控時只認第一根手指，避免邊緣誤觸連環扣錯
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     e.preventDefault();
-    handlePick(cell, performance.now());
+    releaseControlFocus();
+    const now = performance.now();
+    lastPick = { cell, at: now };
+    handlePick(cell, now);
+  });
+
+  // click 備援：部分 WebView 與輔助工具（VoiceOver、Switch Control）只派發 click。
+  // 同一格剛被 pointerdown / 鍵盤處理過時跳過，避免一次操作算兩次。
+  el.board.addEventListener('click', (e) => {
+    const cell = e.target.closest('.cell');
+    if (!cell || !state) return;
+    const now = performance.now();
+    if (lastPick.cell === cell && now - lastPick.at < 1000) return;
+    lastPick = { cell, at: now };
+    handlePick(cell, now);
+  });
+
+  // 方向鍵在格子間移動焦點，讓鍵盤玩家不必連按 Tab
+  const ARROWS = { ArrowLeft: [0, -1], ArrowRight: [0, 1], ArrowUp: [-1, 0], ArrowDown: [1, 0] };
+  el.board.addEventListener('keydown', (e) => {
+    const delta = ARROWS[e.key];
+    if (!delta || !state) return;
+    const cell = e.target.closest('.cell');
+    if (!cell) return;
+    const idx = Array.prototype.indexOf.call(el.board.children, cell);
+    if (idx < 0) return;
+    const n = state.size;
+    const row = Math.min(n - 1, Math.max(0, Math.floor(idx / n) + delta[0]));
+    const col = Math.min(n - 1, Math.max(0, (idx % n) + delta[1]));
+    const target = el.board.children[row * n + col];
+    e.preventDefault();
+    if (target && typeof target.focus === 'function') target.focus();
   });
 
   // 鍵盤操作（Enter / Space）作為無障礙備援
@@ -233,9 +303,11 @@
     if (e.key !== 'Enter' && e.key !== ' ') return;
     if (e.repeat) return; // 長按不重複觸發，避免一次誤按累計多次錯誤
     const cell = e.target.closest('.cell');
-    if (!cell) return;
+    if (!cell || !state) return;
     e.preventDefault();
-    handlePick(cell, performance.now());
+    const now = performance.now();
+    lastPick = { cell, at: now };
+    handlePick(cell, now);
   });
 
   function handlePick(cell, now) {
@@ -245,7 +317,13 @@
 
     if (result === 'ignored') {
       if (wasReady && value !== 1) {
+        // 開局前誤點：以前只改頁面底部灰字（常在畫面外），玩家會以為盤面壞了點不動。
+        // 現在在盤面上直接給回饋：點到的格子輕晃、數字 1 脈衝提示。
         el.hint.textContent = '請先找出並點選 1 開始計時（開局前誤點不計錯誤）。';
+        flash(cell, 'flash-nudge');
+        const one = cellByValue(1);
+        if (one) flash(one, 'cue');
+        pulse(el.next.parentElement || el.next, 'bump');
       }
       return;
     }
@@ -254,6 +332,7 @@
       flash(cell, 'flash-bad');
       playFeedback('bad');
       el.errors.textContent = state.errors;
+      pulse(el.errors.parentElement || el.errors, 'shake');
       if (navigator.vibrate) navigator.vibrate(40);
       return;
     }
@@ -264,6 +343,7 @@
 
     if (wasReady) {
       el.hint.textContent = '盯住中央注視點，用餘光找下一個數字。';
+      setStatus('playing');
       rafId = requestAnimationFrame(tick);
     }
 
@@ -272,22 +352,43 @@
       playFeedback('finish');
       el.next.textContent = '✓';
       el.time.textContent = L.formatTime(L.elapsed(state, now));
+      setStatus('finished');
+      el.board.classList.add('celebrate');
       finish();
     } else {
       playFeedback('ok');
       el.next.textContent = state.next;
+      pulse(el.next, 'bump');
     }
+  }
+
+  function cellByValue(value) {
+    return Array.prototype.find.call(el.board.children, (c) => Number(c.dataset.value) === value) || null;
+  }
+
+  // 重新觸發一次性的 CSS 動畫 class
+  function pulse(node, cls) {
+    if (!node || !node.classList) return;
+    node.classList.remove(cls);
+    void node.offsetWidth;
+    node.classList.add(cls);
+  }
+
+  // 盤面狀態寫在 data-status 上，CSS 用它切換待機／計時中／完成的視覺
+  function setStatus(status) {
+    el.board.dataset.status = status;
+    if (el.hud && el.hud.dataset) el.hud.dataset.status = status;
   }
 
   function finish() {
     const summary = L.summarize(state);
     const ms = summary.ms;
-    const prev = store.get(bestKey(), null);
+    const prev = readBest();
     const isNewBest = prev === null || ms < prev;
     if (isNewBest) store.set(bestKey(), ms);
     renderBest();
 
-    const prevHistory = store.get(historyKey(), []);
+    const prevHistory = readHistory();
     const nextHistory = L.addHistory(prevHistory, {
       ms,
       errors: summary.errors,
@@ -327,12 +428,18 @@
     clearTimeout(resultTimerId);
     resultTimerId = setTimeout(() => {
       resultTimerId = 0;
-      if (state.status === 'finished' && typeof el.result.showModal === 'function') {
-        // 瀏覽器在 Esc 關閉時不會重設 returnValue，需先清空，避免沿用上一局的 'again' 而誤開新局
-        el.result.returnValue = '';
-        el.result.showModal();
-      }
+      if (state.status === 'finished') openResult();
     }, 250);
+    if (el.showResult) el.showResult.hidden = false;
+  }
+
+  function openResult() {
+    if (!el.result || typeof el.result.showModal !== 'function' || el.result.open) return;
+    // 瀏覽器在 Esc 關閉時不會重設 returnValue，需先清空，避免沿用上一局的 'again' 而誤開新局
+    el.result.returnValue = '';
+    el.result.showModal();
+    // 預設焦點放在「再玩一次」，按 Enter 直接開下一局
+    if (el.again && typeof el.again.focus === 'function') el.again.focus();
   }
 
   // ---------- 設定 ----------
@@ -368,7 +475,7 @@
 
   function loadSettings() {
     const s = store.get(SETTINGS_KEY, null);
-    if (!s) return;
+    if (!s || typeof s !== 'object') return;
     if ([...el.size.options].some((o) => o.value === String(s.size))) el.size.value = String(s.size);
     el.hard.checked = !!s.hard;
     el.showFix.checked = s.showFix !== false;
@@ -388,6 +495,14 @@
   el.result.addEventListener('close', () => {
     if (el.result.returnValue === 'again') newGame();
   });
+  // 點彈窗外的半透明遮罩也能關閉（只看座標，避免點到彈窗內留白處誤關）
+  el.result.addEventListener('click', (e) => {
+    if (e.target !== el.result || typeof el.result.getBoundingClientRect !== 'function') return;
+    const r = el.result.getBoundingClientRect();
+    const inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+    if (!inside) el.result.close('close');
+  });
+  if (el.showResult) el.showResult.addEventListener('click', openResult);
   document.addEventListener('keydown', (e) => {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.key !== 'r' && e.key !== 'R') return;

@@ -116,6 +116,22 @@ class FakeElement {
     for (const fn of this.listeners.get(type) || []) fn(evt);
     return evt;
   }
+  contains(node) {
+    let cur = node;
+    while (cur) {
+      if (cur === this) return true;
+      cur = cur.parentElement;
+    }
+    return false;
+  }
+  focus() {
+    if (FakeElement.doc) FakeElement.doc.activeElement = this;
+  }
+  blur() {
+    if (FakeElement.doc && FakeElement.doc.activeElement === this) {
+      FakeElement.doc.activeElement = FakeElement.doc.body;
+    }
+  }
   closest(selector) {
     const cls = selector.startsWith('.') ? selector.slice(1) : null;
     let cur = this;
@@ -127,7 +143,7 @@ class FakeElement {
   }
 }
 
-function createHarness(initialStorage = {}) {
+function createHarness(initialStorage = {}, opts = {}) {
   let nowMs = 1000;
   let timerSeq = 1;
   const timers = new Map();
@@ -194,11 +210,16 @@ function createHarness(initialStorage = {}) {
   const rBestLine = addEl('li', 'rBestLine');
   const rTotal = addEl('span', 'rTotal');
   const rChart = addEl('div', 'rChart');
+  const again = addEl('button', 'again');
+  const showResult = addEl('button', 'showResult', (el) => { el.hidden = true; });
 
   const docListeners = new Map();
   const documentElement = new FakeElement('html');
+  const body = new FakeElement('body');
   const document = {
     documentElement,
+    body,
+    activeElement: body,
     getElementById: (id) => elementsById.get(id) || null,
     querySelector: (sel) => {
       if (sel === '.hud') return hud;
@@ -221,14 +242,15 @@ function createHarness(initialStorage = {}) {
       return evt;
     },
   };
+  FakeElement.doc = document;
 
   class FakeAudioContext {
     constructor() {
-      this.state = 'running';
+      this.state = opts.audioState || 'running';
       this.currentTime = 0;
       this.destination = {};
     }
-    resume() { this.state = 'running'; }
+    resume() { this.state = 'running'; return Promise.resolve(); }
     createOscillator() {
       const tone = { type: '', freq: 0 };
       return {
@@ -318,7 +340,7 @@ function createHarness(initialStorage = {}) {
       progressTrack, progressFill, restart, themeBtn, size, hard,
       showFix, hideNext, sound, hint, historySummary, historyList,
       result, rRating, rTime, rErrors, rAccuracy, rAvg, rFast, rSlow,
-      rBestLine, rTotal, rChart,
+      rBestLine, rTotal, rChart, again, showResult,
     },
     document,
     storageMap,
@@ -464,4 +486,116 @@ test('設定切換、主題循環與重載持久化，以及 R 鍵快速重開',
   assert.equal(h2.el.hideNext.checked, true);
   assert.equal(h2.document.documentElement.getAttribute('data-theme'), 'dark');
   assert.equal(h2.el.themeBtn.textContent, '主題：深色');
+});
+
+test('本機資料損壞時遊戲仍可正常初始化、遊玩與存檔', () => {
+  const broken = {
+    'schulte.settings': '"oops"',
+    'schulte.best.5.normal': '"abc"',
+    'schulte.history.5.normal': '{"ms":1}',
+  };
+  const h = createHarness(broken);
+  assert.equal(h.el.board.children.length, 25);
+  assert.equal(h.el.best.textContent, '--');
+  assert.match(h.el.historySummary.textContent, /尚無成績/);
+
+  for (let n = 1; n <= 25; n++) h.clickNumber(n, 300);
+  assert.equal(h.el.next.textContent, '✓');
+  assert.match(h.el.best.textContent, /s$/);
+  assert.equal(h.el.historyList.children.length, 1);
+  assert.ok(Array.isArray(JSON.parse(h.storageMap.get('schulte.history.5.normal'))));
+});
+
+test('改過設定後點盤面會釋放控制項焦點，R 鍵快捷鍵仍然有效', () => {
+  const h = createHarness();
+  // 模擬玩家用滑鼠切換方格大小後，焦點留在 select 上
+  h.el.size.focus();
+  assert.equal(h.document.activeElement, h.el.size);
+
+  h.clickNumber(1, 100);
+  assert.equal(h.document.activeElement, h.document.body, '點盤面後 select 應失焦');
+
+  h.document.dispatch('keydown', { key: 'r', target: h.document.activeElement });
+  assert.equal(h.el.next.textContent, '1', 'R 應能重開');
+});
+
+test('click 備援可遊玩；pointerdown 後緊接的 click 不會重複計算', () => {
+  const h = createHarness();
+  // 只派發 click 的環境（輔助工具 / WebView）
+  h.el.board.dispatch('click', { target: h.findCell(1) });
+  assert.equal(h.el.next.textContent, '2');
+
+  // 一般滑鼠：pointerdown + click 同一格只算一次
+  h.clickNumber(2, 100);
+  h.el.board.dispatch('click', { target: h.findCell(2) });
+  assert.equal(h.el.next.textContent, '3');
+  assert.equal(h.el.errors.textContent, '0', '跟隨的 click 不應被當成點錯');
+});
+
+test('多指觸控的非主要指標會被忽略', () => {
+  const h = createHarness();
+  h.clickNumber(1, 0);
+  h.el.board.dispatch('pointerdown', { target: h.findCell(9), pointerType: 'touch', isPrimary: false });
+  assert.equal(h.el.errors.textContent, '0');
+});
+
+test('開局前點錯會在盤面上給回饋並提示數字 1', () => {
+  const h = createHarness();
+  h.clickNumber(7, 50);
+  assert.ok(h.findCell(7).classList.contains('flash-nudge'));
+  assert.ok(h.findCell(1).classList.contains('cue'));
+  assert.equal(h.el.errors.textContent, '0');
+  assert.equal(h.el.board.dataset.status, 'ready');
+
+  h.clickNumber(1, 50);
+  assert.equal(h.el.board.dataset.status, 'playing');
+  assert.ok(!h.findCell(1).classList.contains('cue'), '點到 1 後提示應移除');
+});
+
+test('進場過場、完成慶祝與「查看結算」重新開啟', () => {
+  const h = createHarness();
+  assert.ok(h.el.board.classList.contains('entering'));
+  h.flushTimers(2000);
+  assert.ok(!h.el.board.classList.contains('entering'), '進場動畫結束後移除 class');
+
+  h.el.size.value = '3';
+  h.el.size.dispatch('change');
+  assert.equal(h.el.showResult.hidden, true);
+  for (let n = 1; n <= 9; n++) h.clickNumber(n, 200);
+  assert.equal(h.el.board.dataset.status, 'finished');
+  assert.ok(h.el.board.classList.contains('celebrate'));
+  assert.equal(h.el.showResult.hidden, false);
+
+  h.flushTimers(260);
+  assert.equal(h.el.result.open, true);
+  assert.equal(h.document.activeElement, h.el.again, '預設焦點在「再玩一次」');
+  h.el.result.close('close');
+
+  h.el.showResult.dispatch('click');
+  assert.equal(h.el.result.open, true, '可重新打開結算');
+  assert.equal(h.el.result.modalShowCount, 2);
+
+  h.el.result.close('again');
+  assert.equal(h.el.showResult.hidden, true);
+  assert.ok(!h.el.board.classList.contains('celebrate'));
+  assert.equal(h.el.board.dataset.status, 'ready');
+});
+
+test('方向鍵在格子間移動焦點且不越界', () => {
+  const h = createHarness();
+  const cells = h.el.board.children;
+  h.el.board.dispatch('keydown', { key: 'ArrowRight', target: cells[0] });
+  assert.equal(h.document.activeElement, cells[1]);
+  h.el.board.dispatch('keydown', { key: 'ArrowDown', target: cells[1] });
+  assert.equal(h.document.activeElement, cells[6]);
+  h.el.board.dispatch('keydown', { key: 'ArrowUp', target: cells[1] });
+  assert.equal(h.document.activeElement, cells[1], '頂端不越界');
+});
+
+test('AudioContext 尚未喚醒時，等 resume 完成後才排程音效', async () => {
+  const h = createHarness({}, { audioState: 'suspended' });
+  h.clickNumber(1, 0);
+  assert.equal(h.audioTones.length, 0, '喚醒前不應排程');
+  await new Promise((r) => setImmediate(r));
+  assert.equal(h.audioTones.length, 1, '喚醒後補播第一聲');
 });
