@@ -589,12 +589,14 @@ test('點擊越快回饋越強：慢速維持原樣，連續快點升到極速�
   assert.ok(h.findCell(13).classList.contains('fx-3'));
   assert.equal(h.el.board.dataset.speed, '3');
 
-  // 點錯立即退回
+  // 點錯立即退回，且緊接著點對一格不會直接跳回極速，需重新累積快點才升級
   h.clickNumber(20, 100);
   assert.equal(h.el.board.dataset.speed, '0');
+  h.clickNumber(14, 150);
+  assert.equal(h.el.board.dataset.speed, '0', '點錯後第一格不應沿用舊連擊直接升回極速');
 
-  // 再快點回到極速，然後停頓：下一幀 tick 會退回慢速
-  for (let n = 14; n <= 17; n++) h.clickNumber(n, 250);
+  // 再連續快點回到極速，然後停頓：下一幀 tick 會退回慢速
+  for (let n = 15; n <= 17; n++) h.clickNumber(n, 250);
   assert.equal(h.el.board.dataset.speed, '3');
   h.flushTimers(1500);
   h.runFrame();

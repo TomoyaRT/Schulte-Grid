@@ -47,6 +47,7 @@
   let revealTimerId = 0;
   let veiled = true;
   let audioCtx = null;
+  let comboBase = 0;
 
   // ---------- 音效回饋（純 Web Audio API 合成，無外部檔案） ----------
   function ensureAudio() {
@@ -291,6 +292,7 @@
     el.errors.textContent = '0';
     el.hint.textContent = `點擊盤面揭開數字（每局位置都會重新洗牌），再從 1 依序點到 ${state.total}。`;
     setVeil(true);
+    comboBase = 0;
     setSpeed(0);
     updateProgress();
     renderBest();
@@ -354,6 +356,7 @@
 
     if (result === 'wrong') {
       flash(cell, 'flash-bad');
+      comboBase = state.splits.length; // 點錯重置連擊計算起點，避免下一格立刻跳回極速
       setSpeed(0); // 點錯立即中斷連擊氛圍
       playFeedback('bad');
       el.errors.textContent = state.errors;
@@ -361,7 +364,7 @@
       return;
     }
 
-    const tier = L.speedTier(state.splits);
+    const tier = L.speedTier(comboBase ? state.splits.slice(comboBase) : state.splits);
     cell.classList.add('done');
     flash(cell, 'flash-ok', tier);
     setSpeed(tier);
