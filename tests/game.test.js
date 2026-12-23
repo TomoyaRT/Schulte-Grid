@@ -146,6 +146,7 @@ function createHarness(initialStorage = {}) {
   const storageMap = new Map(Object.entries(initialStorage));
   const vibrated = [];
   const audioTones = [];
+  let audioCtxCount = 0;
 
   const elementsById = new Map();
   const addEl = (tag, id, init) => {
@@ -233,6 +234,7 @@ function createHarness(initialStorage = {}) {
 
   class FakeAudioContext {
     constructor() {
+      audioCtxCount += 1;
       this.state = 'running';
       this.currentTime = 0;
       this.destination = {};
@@ -348,6 +350,7 @@ function createHarness(initialStorage = {}) {
     storageMap,
     vibrated,
     audioTones,
+    getAudioCtxCount: () => audioCtxCount,
     findCell,
     clickNumber,
     reveal,
@@ -628,7 +631,125 @@ test('點擊越快回饋越強：慢速維持原樣，連續快點升到極速�
   h.runFrame();
   assert.equal(h.el.board.dataset.speed, '0');
 
+  // 停頓後的慢點不應沿用舊連擊反彈成 Tier 1/2（回歸：[250, 250, 1300] 平均 600 曾觸發 Tier 2）
+  h.clickNumber(18, 0);
+  const pausedCell = h.findCell(18);
+  assert.ok(!['fx-1', 'fx-2', 'fx-3'].some((c) => pausedCell.classList.contains(c)), '停頓 1.5 秒後的慢點應維持原本樣式');
+  assert.equal(h.el.board.dataset.speed, '0');
+  h.clickNumber(19, 500);
+  assert.equal(h.el.board.dataset.speed, '0', '停頓後只點一格不足以重新累積連擊');
+  h.clickNumber(20, 250);
+  h.clickNumber(21, 250);
+  assert.equal(h.el.board.dataset.speed, '3', '停頓後重新連續快點可再升級');
+
+  // 停頓 1.9 秒（未經 tick）直接點下也一樣切斷連擊
+  for (let n = 22; n <= 23; n++) h.clickNumber(n, 250);
+  h.clickNumber(24, 1900);
+  assert.equal(h.el.board.dataset.speed, '0', '停頓 1.9 秒後的慢點不應觸發 Tier 1');
+
   // 新局重設
   h.el.restart.dispatch('click');
   assert.equal(h.el.board.dataset.speed, '0');
+});
+
+test('小尺寸 3x3 音階與完賽銜接正確，且靜音時不建立音效環境也不發聲', () => {
+  const h = createHarness();
+  h.el.size.value = '3';
+  h.el.size.dispatch('change');
+  h.reveal();
+  assert.equal(h.getAudioCtxCount(), 1, '揭開遮罩應預熱 AudioContext');
+
+  let penultimateMaxFreq = 0;
+  for (let n = 1; n <= 8; n++) {
+    const before = h.audioTones.length;
+    h.clickNumber(n, 400);
+    if (n === 8) {
+      const step8 = h.audioTones.slice(before);
+      assert.equal(step8.length, 4, '3x3 第 8 格應進入衝刺段 4 層音效');
+      penultimateMaxFreq = step8[0].freq;
+    }
+  }
+  const beforeFinish = h.audioTones.length;
+  h.clickNumber(9, 400);
+  const finishTones = h.audioTones.slice(beforeFinish);
+  assert.ok(Math.max(...finishTones.map((t) => t.freq)) > penultimateMaxFreq, '3x3 完賽最高音應高於第 8 格');
+
+  // 靜音模式下重載：揭開與完賽皆不建立 AudioContext、不發聲
+  const muted = createHarness({
+    'schulte.settings': JSON.stringify({ size: '3', hard: false, hideNext: false, sound: false, theme: 'system' }),
+  });
+  muted.reveal();
+  for (let n = 1; n <= 9; n++) muted.clickNumber(n, 300);
+  assert.equal(muted.getAudioCtxCount(), 0);
+  assert.equal(muted.audioTones.length, 0);
+});
+
+test('遮罩無障礙焦點、鍵盤防連發、切換模式重置與舊版設定相容', () => {
+  // 舊版含 showFix 欄位的設定能安全載入且不報錯
+  const h = createHarness({
+    'schulte.settings': JSON.stringify({
+      size: '4',
+      hard: false,
+      showFix: true,
+      hideNext: true,
+      sound: true,
+      theme: 'light',
+    }),
+  });
+  assert.equal(h.el.board.children.length, 16);
+  assert.equal(h.el.hideNext.checked, true);
+  assert.equal(h.document.documentElement.getAttribute('data-theme'), 'light');
+
+  // 遮罩中在 SUMMARY / 一般 BUTTON 上按 Space 不誤揭開
+  const fakeSummary = new FakeElement('summary');
+  h.document.dispatch('keydown', { key: ' ', target: fakeSummary });
+  assert.equal(h.el.board.classList.contains('veiled'), true);
+
+  // 滑鼠揭開：cover 先退焦並設 inert + aria-hidden="true"
+  h.el.cover.focus();
+  h.reveal();
+  assert.equal(h.el.cover.blurred, true);
+  assert.equal(h.el.cover.inert, true);
+  assert.equal(h.el.cover.getAttribute('aria-hidden'), 'true');
+
+  // 鍵盤揭開：焦點移至盤面第一格
+  h.el.restart.dispatch('click', { detail: 0 });
+  assert.equal(h.el.cover.inert, false);
+  h.el.cover.dispatch('click', { detail: 0 });
+  assert.equal(h.el.board.children[0].focused, true);
+
+  // 鍵盤長按（repeat: true）在格子上不累計重複錯誤，長按 R 不重複重開
+  h.clickNumber(1, 0);
+  const wrongCell = h.findCell(5);
+  h.el.board.dispatch('keydown', { key: 'Enter', target: wrongCell, repeat: true });
+  assert.equal(h.el.errors.textContent, '0');
+  h.document.dispatch('keydown', { key: 'r', repeat: true });
+  assert.equal(h.el.next.textContent, '2', '長按 R 不應重複重建盤面');
+
+  // 高速連擊中切換困難模式：立即重開、重新遮罩、速度退回 0
+  for (let n = 2; n <= 4; n++) h.clickNumber(n, 250);
+  assert.equal(h.el.board.dataset.speed, '3');
+  h.el.hard.checked = true;
+  h.el.hard.dispatch('change');
+  assert.equal(h.el.board.classList.contains('veiled'), true);
+  assert.equal(h.el.board.dataset.speed, '0');
+  assert.equal(h.el.next.textContent, '1');
+});
+
+test('靜態檢核：HTML/CSS 無中央紅點殘留且所有 DOM ID 對應完整', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, '..', 'style.css'), 'utf8');
+  assert.doesNotMatch(html, /fixation|showFix|注視/);
+  assert.doesNotMatch(css, /fixation/);
+
+  const requiredIds = [
+    'board', 'cover', 'next', 'time', 'errors', 'best', 'total',
+    'progressFill', 'restart', 'themeBtn', 'size', 'hard', 'hideNext',
+    'sound', 'hint', 'historySummary', 'historyList', 'result',
+    'rRating', 'rTime', 'rErrors', 'rAccuracy', 'rAvg', 'rFast',
+    'rSlow', 'rBestLine', 'rTotal', 'rChart',
+  ];
+  for (const id of requiredIds) {
+    assert.ok(html.includes(`id="${id}"`), `index.html 缺少 id="${id}"`);
+  }
 });

@@ -234,7 +234,10 @@
     if (on) el.board.setAttribute('aria-hidden', 'true');
     else el.board.removeAttribute('aria-hidden');
     if (el.cover) {
+      // 先退焦再隱藏，避免瀏覽器報「aria-hidden 元素保留焦點」的無障礙警告
+      if (!on && typeof el.cover.blur === 'function') el.cover.blur();
       el.cover.classList.toggle('gone', !on);
+      el.cover.inert = !on;
       el.cover.tabIndex = on ? 0 : -1;
       el.cover.setAttribute('aria-hidden', on ? 'false' : 'true');
     }
@@ -371,6 +374,8 @@
       return;
     }
 
+    // 這一步停頓超過閒置門檻（tick 已退回慢速）就切斷舊連擊視窗：本次慢點維持 Tier 0，需重新連續快點才升級
+    if (state.splits[state.splits.length - 1] > SPEED_IDLE_MS) comboBase = state.splits.length - 1;
     const tier = L.speedTier(comboBase ? state.splits.slice(comboBase) : state.splits);
     cell.classList.add('done');
     flash(cell, 'flash-ok', tier);
@@ -526,6 +531,7 @@
       return;
     }
     if (e.key !== 'r' && e.key !== 'R') return;
+    if (e.repeat) return;
     e.preventDefault();
     newGame();
   });
