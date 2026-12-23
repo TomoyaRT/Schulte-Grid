@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>舒爾特方格 Schulte Grid</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <main class="app">
+    <header class="top">
+      <h1>舒爾特方格</h1>
+      <p class="sub">盯住中央，用餘光依序找出 1 → <span id="total">25</span></p>
+    </header>
+
+    <section class="hud" aria-live="polite">
+      <div class="stat">
+        <span class="label">下一個</span>
+        <span class="value" id="next">1</span>
+      </div>
+      <div class="stat">
+        <span class="label">用時</span>
+        <span class="value"><span id="time">0.00</span>s</span>
+      </div>
+      <div class="stat">
+        <span class="label">錯誤</span>
+        <span class="value" id="errors">0</span>
+      </div>
+      <div class="stat">
+        <span class="label">最佳</span>
+        <span class="value" id="best">--</span>
+      </div>
+    </section>
+
+    <section class="board-wrap">
+      <div id="board" class="board" role="grid" aria-label="舒爾特方格盤面"></div>
+      <div id="fixation" class="fixation" aria-hidden="true"></div>
+    </section>
+
+    <section class="controls">
+      <button id="restart" class="btn primary" type="button">重新開始</button>
+      <label class="opt">
+        <select id="size" aria-label="方格大小">
+          <option value="3">3×3</option>
+          <option value="4">4×4</option>
+          <option value="5" selected>5×5</option>
+          <option value="6">6×6</option>
+          <option value="7">7×7</option>
+        </select>
+      </label>
+      <label class="opt"><input type="checkbox" id="hard" /> 困難模式（點對不變色）</label>
+      <label class="opt"><input type="checkbox" id="showFix" checked /> 中央注視點</label>
+      <label class="opt"><input type="checkbox" id="hideNext" /> 隱藏「下一個」</label>
+    </section>
+
+    <p class="hint" id="hint">點下 1 開始計時，點到最後一個停止。</p>
+
+    <dialog id="result" class="result">
+      <h2>完成！</h2>
+      <p class="big"><span id="rTime"></span> 秒</p>
+      <ul>
+        <li>錯誤次數：<b id="rErrors"></b></li>
+        <li>平均每個：<b id="rAvg"></b> 秒</li>
+        <li>卡最久：<b id="rSlow"></b></li>
+        <li id="rBestLine"></li>
+      </ul>
+      <form method="dialog">
+        <button class="btn primary" id="again" value="again">再玩一次</button>
+      </form>
+    </dialog>
+  </main>
+
+  <script src="logic.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>
