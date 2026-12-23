@@ -6,8 +6,8 @@
 用餘光依序找出 1 → 25 這段文字移除
 點下 1 開始計時，點到 25 停止（按 R 可快速重開）。 這段文字移除
 具體的成績分級分成 SSS SS S A B C D E
-- 目前進度：執行完成，等待測試
-- 下一步：由 Claude Code 測試
+- 目前進度：測試通過
+- 下一步：無，測試通過後系統自動合併主線
 - 執行者：Gemini AI
 - 測試者：Claude Code
 - 相關檔案：.meeting-room/meetings/meeting-69dff2a9/
@@ -51,4 +51,22 @@
 
 ## 測試結果
 
-(尚未測試)
+I tested the game in a real browser at a 1200px desktop width and ran the existing tests. Every requested change is in place, and I found no blocking problems.
+
+**Checked against the request (and your later comments)**
+1. **Title**: the page title and heading both say "數字反應力". No "舒爾特方格" is left anywhere on the page.
+2. **Removed text**: "用餘光依序找出 1 → 25" and "點下 1 開始計時，點到 25 停止（按 R 可快速重開）。" are gone from the page.
+3. **Subtitle follows the grid size**: it now reads "依序找出 1 → N", and switching sizes updates it correctly: 3×3 shows 1 → 9, 4×4 shows 1 → 16, 5×5 shows 1 → 25, 6×6 shows 1 → 36, 7×7 shows 1 → 49.
+4. **Timer starts on "點擊開始"**: after pressing it and touching nothing else for 0.6 seconds, the timer already showed 0.60s.
+5. **Eight grades SSS, SS, S, A, B, C, D, E**: I fed eight 5×5 finish times (5, 9, 12, 16, 20, 28, 40 and 60 seconds) to the grading function and got all eight grades in order. A full 1 → 25 game opened the results screen showing "SSS 級・神速反應", and each grade has its own badge style.
+6. **Bottom controls**: "重新開始", the grid-size dropdown and the sound button are all the same size (169×44). When sound is off, the button switches to a "🔇 音效：關" style with a dashed border. The screenshot looks consistent.
+7. **Tests**: all 33 existing tests pass, and the page has no script errors.
+
+**Minor notes (not blocking)**
+- When a game ends, the hint line still says "按「重新開始」或 R 鍵再挑戰一次。" This isn't the sentence you asked to remove, and the R shortcut still works, so I left it. If you want every mention of "R" gone, it's a one-line change.
+- The README intro still says "訓練視覺搜尋、餘光掃視…". That's only the project description file, not the game screen, so it doesn't affect players.
+- The only console error is a missing site icon (favicon.ico), which doesn't affect the game.
+
+I made no changes to the code. My test screenshot is saved in the `.playwright-mcp` folder, which git ignores.
+
+結論：通過
