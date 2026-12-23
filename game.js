@@ -13,6 +13,8 @@
     best: $('best'),
     total: $('total'),
     hud: document.querySelector('.hud'),
+    progressTrack: document.querySelector('.progress-track'),
+    progressFill: $('progressFill'),
     restart: $('restart'),
     size: $('size'),
     hard: $('hard'),
@@ -30,6 +32,7 @@
   const SETTINGS_KEY = 'schulte.settings';
   let state = null;
   let rafId = 0;
+  let resultTimerId = 0;
 
   // ---------- 本機儲存（只存在瀏覽器 localStorage） ----------
   const store = {
@@ -50,12 +53,24 @@
 
   function renderBest() {
     const best = store.get(bestKey(), null);
-    el.best.textContent = best === null ? '--' : L.formatTime(best);
+    el.best.textContent = best === null ? '--' : `${L.formatTime(best)}s`;
+  }
+
+  function updateProgress() {
+    if (!el.progressFill || !state) return;
+    const completed = state.splits.length;
+    el.progressFill.style.width = `${(completed / state.total) * 100}%`;
   }
 
   // ---------- 盤面 ----------
   function newGame() {
     cancelAnimationFrame(rafId);
+    clearTimeout(resultTimerId);
+    resultTimerId = 0;
+    if (el.result && el.result.open && typeof el.result.close === 'function') {
+      el.result.close('restart');
+    }
+
     const size = Number(el.size.value);
     state = L.createGame(size);
 
@@ -68,6 +83,7 @@
         b.textContent = value;
         b.dataset.value = value;
         b.setAttribute('role', 'gridcell');
+        b.setAttribute('aria-label', `數字 ${value}`);
         return b;
       })
     );
@@ -76,7 +92,8 @@
     el.next.textContent = '1';
     el.time.textContent = '0.00';
     el.errors.textContent = '0';
-    el.hint.textContent = `點下 1 開始計時，點到 ${state.total} 停止。`;
+    el.hint.textContent = `點下 1 開始計時，點到 ${state.total} 停止（按 R 可快速重開）。`;
+    updateProgress();
     renderBest();
   }
 
@@ -114,7 +131,12 @@
     const wasReady = state.status === 'ready';
     const { result } = L.pick(state, value, now);
 
-    if (result === 'ignored') return;
+    if (result === 'ignored') {
+      if (wasReady && value !== 1) {
+        el.hint.textContent = '請先找出並點選 1 開始計時（開局前誤點不計錯誤）。';
+      }
+      return;
+    }
 
     if (result === 'wrong') {
       flash(cell, 'flash-bad');
@@ -125,6 +147,7 @@
 
     cell.classList.add('done');
     flash(cell, 'flash-ok');
+    updateProgress();
 
     if (wasReady) {
       el.hint.textContent = '盯住中央注視點，用餘光找下一個數字。';
@@ -142,17 +165,19 @@
   }
 
   function finish() {
-    const ms = L.elapsed(state, 0);
+    const summary = L.summarize(state);
+    const ms = summary.ms;
     const prev = store.get(bestKey(), null);
     const isNewBest = prev === null || ms < prev;
     if (isNewBest) store.set(bestKey(), ms);
     renderBest();
 
-    const slow = L.slowest(state);
     el.rTime.textContent = L.formatTime(ms);
-    el.rErrors.textContent = state.errors;
-    el.rAvg.textContent = L.formatTime(ms / (state.total - 1));
-    el.rSlow.textContent = slow ? `${slow.number}（${L.formatTime(slow.ms)} 秒）` : '--';
+    el.rErrors.textContent = summary.errors;
+    el.rAvg.textContent = L.formatTime(summary.averageMs);
+    el.rSlow.textContent = summary.slowest
+      ? `${summary.slowest.number}（${L.formatTime(summary.slowest.ms)} 秒）`
+      : '--';
     if (isNewBest) {
       el.rBestLine.className = 'new-best';
       el.rBestLine.textContent = '🎉 新的最佳紀錄！';
@@ -160,11 +185,15 @@
       el.rBestLine.className = '';
       el.rBestLine.textContent = `最佳紀錄：${L.formatTime(prev)} 秒`;
     }
-    el.hint.textContent = '完成！按「重新開始」再挑戰一次。';
+    el.hint.textContent = '完成！按「重新開始」或 R 鍵再挑戰一次。';
 
-    // 稍微延遲，讓最後一格的回饋看得到
-    setTimeout(() => {
-      if (typeof el.result.showModal === 'function') el.result.showModal();
+    // 稍微延遲，讓最後一格的回饋看得到；若中途重開會在 newGame 清除
+    clearTimeout(resultTimerId);
+    resultTimerId = setTimeout(() => {
+      resultTimerId = 0;
+      if (state.status === 'finished' && typeof el.result.showModal === 'function') {
+        el.result.showModal();
+      }
     }, 250);
   }
 
@@ -173,6 +202,9 @@
     el.board.classList.toggle('hard', el.hard.checked);
     el.fixation.classList.toggle('off', !el.showFix.checked);
     el.hud.classList.toggle('hide-next', el.hideNext.checked);
+    if (el.progressTrack) {
+      el.progressTrack.classList.toggle('hidden', el.hideNext.checked);
+    }
   }
 
   function saveSettings() {
@@ -194,7 +226,17 @@
   }
 
   el.restart.addEventListener('click', newGame);
-  el.result.addEventListener('close', newGame);
+  el.result.addEventListener('close', () => {
+    if (el.result.returnValue === 'again') newGame();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key !== 'r' && e.key !== 'R') return;
+    const tag = e.target && e.target.tagName;
+    if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+    e.preventDefault();
+    newGame();
+  });
   el.size.addEventListener('change', () => { saveSettings(); newGame(); });
   // 換模式會影響成績公平性，所以重開一局
   el.hard.addEventListener('change', () => { saveSettings(); applyView(); newGame(); });

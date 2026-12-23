@@ -13,7 +13,7 @@
       <p class="sub">盯住中央，用餘光依序找出 1 → <span id="total">25</span></p>
     </header>
 
-    <section class="hud" aria-live="polite">
+    <section class="hud" aria-label="遊戲即時數據">
       <div class="stat">
         <span class="label">下一個</span>
         <span class="value" id="next">1</span>
@@ -31,6 +31,10 @@
         <span class="value" id="best">--</span>
       </div>
     </section>
+
+    <div class="progress-track" aria-hidden="true">
+      <div id="progressFill" class="progress-fill"></div>
+    </div>
 
     <section class="board-wrap">
       <div id="board" class="board" role="grid" aria-label="舒爾特方格盤面"></div>
@@ -53,10 +57,10 @@
       <label class="opt"><input type="checkbox" id="hideNext" /> 隱藏「下一個」</label>
     </section>
 
-    <p class="hint" id="hint">點下 1 開始計時，點到最後一個停止。</p>
+    <p class="hint" id="hint" role="status" aria-live="polite">點下 1 開始計時，點到最後一個停止（按 R 可快速重開）。</p>
 
-    <dialog id="result" class="result">
-      <h2>完成！</h2>
+    <dialog id="result" class="result" aria-labelledby="resultTitle">
+      <h2 id="resultTitle">完成！</h2>
       <p class="big"><span id="rTime"></span> 秒</p>
       <ul>
         <li>錯誤次數：<b id="rErrors"></b></li>
@@ -64,7 +68,8 @@
         <li>卡最久：<b id="rSlow"></b></li>
         <li id="rBestLine"></li>
       </ul>
-      <form method="dialog">
+      <form method="dialog" class="dialog-actions">
+        <button class="btn secondary" id="closeResult" value="close">關閉檢視</button>
         <button class="btn primary" id="again" value="again">再玩一次</button>
       </form>
     </dialog>
