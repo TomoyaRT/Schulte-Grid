@@ -176,21 +176,20 @@
   }
 
   /**
-   * 點擊音效區段：整局分成「前段 → 中段 → 收尾段」三段，每段用一種固定的點擊音，
-   * 讓玩家光聽聲音就知道大概點了多少、還剩多少（不是在固定格數插播提示音）。
-   *   收尾段：最後「邊長」格（5×5 為最後 5 格：21–25）
-   *   其餘格數平均分成前段與中段（5×5：1–10 前段、11–20 中段；3×3：1–3、4–6、7–9；7×7：1–21、22–42、43–49）
-   * 回傳 0（前段）、1（中段）、2（收尾段）；completed 為含這一下在內已點對的格數。
+   * 節奏音效階段：每「邊長」格算一個階段（5×5 每 5 格、3×3 每 3 格、7×7 每 7 格）。
+   *   stage：目前所在階段（0..size-1），同一階段內點擊音色固定，聽起來是穩定節奏
+   *   milestone：這一下剛好完成一個階段（5×5 的第 5、10、15、20 格），要播升級提示音
+   * 最後一格（完賽）不算 milestone，由完賽音效負責。
    */
-  function soundZone(completed, size) {
+  function rhythmStage(completed, size) {
     const n = Math.floor(Number(size));
-    if (!(n > 0)) return 0;
+    if (!(n > 0)) return { stage: 0, milestone: false };
     const total = n * n;
     const c = Math.min(total, Math.max(0, Math.floor(Number(completed) || 0)));
-    const body = total - n;
-    if (c > body) return 2;
-    if (c > Math.ceil(body / 2)) return 1;
-    return 0;
+    return {
+      stage: Math.min(n - 1, Math.floor(c / n)),
+      milestone: c > 0 && c < total && c % n === 0,
+    };
   }
 
   /** 速度分級門檻（毫秒，最近幾步的平均單步耗時） */
@@ -231,7 +230,7 @@
     summarize,
     addHistory,
     historyAverage,
-    soundZone,
+    rhythmStage,
     speedTier,
     formatTime,
   };

@@ -120,28 +120,27 @@ test('formatTime', () => {
   assert.equal(L.formatTime(-50), '0.00');
 });
 
-test('soundZone 把整局分成前段／中段／收尾段（收尾段為最後「邊長」格）', () => {
-  const zones = (n) => Array.from({ length: n * n }, (_, i) => L.soundZone(i + 1, n));
-  const ranges = (n) => {
-    const z = zones(n);
-    return [0, 1, 2].map((k) => [z.indexOf(k) + 1, z.lastIndexOf(k) + 1]);
-  };
-  // 5×5：1–10 前段、11–20 中段、最後 5 格（21–25）收尾段
-  assert.deepEqual(ranges(5), [[1, 10], [11, 20], [21, 25]]);
-  assert.deepEqual(ranges(3), [[1, 3], [4, 6], [7, 9]]);
-  assert.deepEqual(ranges(7), [[1, 21], [22, 42], [43, 49]]);
-  assert.deepEqual(ranges(4), [[1, 6], [7, 12], [13, 16]]);
-  // 區段只會往前推進，不會倒退
-  for (const n of [3, 4, 5, 6, 7]) {
-    const z = zones(n);
-    for (let i = 1; i < z.length; i++) assert.ok(z[i] >= z[i - 1]);
-  }
-  // 邊界輸入
-  assert.equal(L.soundZone(0, 5), 0);
-  assert.equal(L.soundZone(-2, 5), 0);
-  assert.equal(L.soundZone(99, 5), 2);
-  assert.equal(L.soundZone(3, 0), 0);
-  assert.equal(L.soundZone('x', 5), 0);
+test('rhythmStage 每「邊長」格一個階段，第 5、10、15、20 格為里程碑，完賽格不算', () => {
+  const s = (c, n) => ({ ...L.rhythmStage(c, n) });
+  assert.deepEqual(s(1, 5), { stage: 0, milestone: false });
+  assert.deepEqual(s(4, 5), { stage: 0, milestone: false });
+  assert.deepEqual(s(5, 5), { stage: 1, milestone: true });
+  assert.deepEqual(s(9, 5), { stage: 1, milestone: false });
+  assert.deepEqual(s(10, 5), { stage: 2, milestone: true });
+  assert.deepEqual(s(20, 5), { stage: 4, milestone: true });
+  assert.deepEqual(s(24, 5), { stage: 4, milestone: false });
+  assert.deepEqual(s(25, 5), { stage: 4, milestone: false });
+  // 3×3 每 3 格、7×7 每 7 格
+  assert.deepEqual(s(3, 3), { stage: 1, milestone: true });
+  assert.deepEqual(s(6, 3), { stage: 2, milestone: true });
+  assert.deepEqual(s(9, 3), { stage: 2, milestone: false });
+  assert.deepEqual(s(7, 7), { stage: 1, milestone: true });
+  assert.deepEqual(s(48, 7), { stage: 6, milestone: false });
+  // 異常輸入安全處理
+  assert.deepEqual(s(0, 5), { stage: 0, milestone: false });
+  assert.deepEqual(s(3, 0), { stage: 0, milestone: false });
+  assert.deepEqual(s(-2, 5), { stage: 0, milestone: false });
+  assert.deepEqual(s(99, 5), { stage: 4, milestone: false });
 });
 
 test('speedTier 依最近幾步平均耗時分級，步數不足不升級', () => {
