@@ -48,6 +48,7 @@
   let veiled = true;
   let audioCtx = null;
   let comboBase = 0;
+  let fxOrder = 0;
 
   // ---------- 音效回饋（純 Web Audio API 合成，無外部檔案） ----------
   function ensureAudio() {
@@ -295,6 +296,7 @@
     el.hint.textContent = `點擊盤面揭開數字（每局位置都會重新洗牌），再從 1 依序點到 ${state.total}。`;
     setVeil(true);
     comboBase = 0;
+    fxOrder = 0;
     setSpeed(0);
     updateProgress();
     renderBest();
@@ -314,15 +316,18 @@
     void cell.offsetWidth; // 重新觸發動畫
     cell.classList.add(cls);
     if (tier > 0) cell.classList.add(FX_CLASSES[tier - 1]);
+    // 快速連擊的擴散波紋按點擊先後遞增層級，避免被後方格子遮住（盤面已設 isolation 不會蓋到遮罩）
+    if (tier >= 2) cell.style.zIndex = String(++fxOrder);
   }
 
-  /** 依點擊速度切換盤面與進度條的「節奏」氛圍：0 慢速（原本樣式）→ 3 極速連擊 */
+  /** 依點擊速度切換盤面、進度條與 HUD 的「節奏」氛圍：0 慢速（原本樣式）→ 3 極速連擊 */
   let speed = 0;
   const SPEED_IDLE_MS = 1100; // 停頓超過這段時間就退回慢速氛圍
   function setSpeed(tier) {
     speed = tier;
     el.board.dataset.speed = String(tier);
     if (el.progressTrack) el.progressTrack.dataset.speed = String(tier);
+    if (el.hud) el.hud.dataset.speed = String(tier);
   }
 
   // 用 pointerdown 而非 click，減少觸控/放開延遲，更貼近反應時間

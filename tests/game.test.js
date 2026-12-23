@@ -606,11 +606,14 @@ test('點擊越快回饋越強：慢速維持原樣，連續快點升到極速�
   for (let n = 8; n <= 10; n++) h.clickNumber(n, 500);
   assert.ok(h.findCell(10).classList.contains('fx-2'));
   assert.equal(h.el.progressTrack.dataset.speed, '2');
+  assert.equal(h.el.hud.dataset.speed, '2');
 
-  // 極速連擊
+  // 極速連擊：後點的格子層級嚴格高於先點的格子，避免擴散波紋被遮住
   for (let n = 11; n <= 13; n++) h.clickNumber(n, 250);
   assert.ok(h.findCell(13).classList.contains('fx-3'));
   assert.equal(h.el.board.dataset.speed, '3');
+  assert.equal(h.el.hud.dataset.speed, '3');
+  assert.ok(Number(h.findCell(13).style.zIndex) > Number(h.findCell(12).style.zIndex));
 
   // 點錯立即退回，且緊接著點對一格不會直接跳回極速，需重新累積快點才升級
   h.clickNumber(20, 100);
