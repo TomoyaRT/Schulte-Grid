@@ -323,7 +323,7 @@
         flash(cell, 'flash-nudge');
         const one = cellByValue(1);
         if (one) flash(one, 'cue');
-        pulse(el.next.parentElement || el.next, 'bump');
+        pulse(el.next, 'bump');
       }
       return;
     }

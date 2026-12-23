@@ -77,8 +77,35 @@ html, body {
   text-align: center;
 }
 .stat .label { display: block; font-size: .75rem; color: var(--muted); }
-.stat .value { font-size: 1.3rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.stat .value { font-size: 1.3rem; font-weight: 700; font-variant-numeric: tabular-nums; display: inline-block; }
 .hud.hide-next .stat:first-child .value { visibility: hidden; }
+.stat { transition: box-shadow .2s, background-color .2s; }
+/* HUD 狀態：計時中「用時」亮起、完成時整排轉綠 */
+.hud[data-status="playing"] .stat:nth-child(2) { box-shadow: inset 0 0 0 2px var(--accent); }
+.hud[data-status="finished"] .stat:nth-child(2) { box-shadow: inset 0 0 0 2px var(--ok); }
+/* 待機時「下一個 1」輕微呼吸，提示從哪裡開始 */
+.hud[data-status="ready"] .stat:first-child { animation: breathe 1.6s ease-in-out infinite; }
+@keyframes breathe {
+  0%, 100% { box-shadow: inset 0 0 0 0 transparent; }
+  50%      { box-shadow: inset 0 0 0 2px var(--accent); }
+}
+/* 數值變化跳一下；點錯時錯誤欄抖動變紅 */
+.bump { animation: bump .22s ease-out; }
+@keyframes bump {
+  0%   { transform: scale(1); }
+  40%  { transform: scale(1.22); }
+  100% { transform: scale(1); }
+}
+.stat.shake { animation: shake .32s ease-out; }
+.stat.shake .value { animation: red-flash .6s ease-out; }
+@keyframes red-flash {
+  0%, 50% { color: var(--bad); }
+}
+@keyframes shake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-4px); }
+  75% { transform: translateX(4px); }
+}
 
 .progress-track {
   height: 4px;
@@ -96,11 +123,19 @@ html, body {
   transition: width .12s ease-out;
 }
 
+/* 盤面尺寸：同時受寬度與「可用高度」限制。
+   舊版只用 72vh，在 700–800px 高的筆電視窗加上標題/HUD 後，
+   最下排格子與控制列會掉出畫面，必須邊玩邊捲動。300px 約為其他區塊的總高度。 */
+.app { --board-size: min(100vw - 32px, 528px, max(260px, 100vh - 300px)); }
+@supports (height: 100dvh) {
+  .app { --board-size: min(100vw - 32px, 528px, max(260px, 100dvh - 300px)); }
+}
+
 /* 盤面：永遠維持正方形 */
 .board-wrap {
   position: relative;
-  width: min(100%, 72vh);
-  aspect-ratio: 1 / 1;
+  width: var(--board-size);
+  height: var(--board-size); /* 明確高度：不依賴 aspect-ratio，舊版 Safari 也不會塌成 0 高 */
   margin: 0 auto;
 }
 .board {
@@ -108,8 +143,8 @@ html, body {
   position: absolute;
   inset: 0;
   display: grid;
-  grid-template-columns: repeat(var(--n), 1fr);
-  grid-template-rows: repeat(var(--n), 1fr);
+  grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+  grid-template-rows: repeat(var(--n), minmax(0, 1fr));
   gap: 6px;
 }
 
@@ -121,36 +156,80 @@ html, body {
   color: var(--text);
   font: inherit;
   font-weight: 700;
-  font-size: calc(min(100vw, 72vh, 560px) / var(--n) * 0.38);
+  font-size: calc(var(--board-size) / var(--n) * 0.38);
   font-variant-numeric: tabular-nums;
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
   user-select: none;
+  -webkit-user-select: none;
   touch-action: manipulation;
   padding: 0;
-  transition: background-color .12s, color .12s;
+  transition: background-color .12s, color .12s, border-color .12s, transform .08s;
 }
 .cell:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
+/* 滑鼠移入／按下的即時回饋（觸控裝置不套 hover，避免殘留高亮） */
+@media (hover: hover) {
+  .cell:hover { border-color: var(--accent); }
+}
+.cell:active { transform: scale(.95); }
 
 /* 一般模式：點對變灰 */
 .cell.done { background: var(--done); color: var(--done-text); }
 /* 困難模式：點對外觀不變 */
 .board.hard .cell.done { background: var(--cell); color: var(--text); }
 
-.cell.flash-ok { animation: ok .25s ease-out; }
-.cell.flash-bad { animation: bad .3s ease-out; }
+/* 洗牌進場：每格依序淡入縮放（--i 為格子索引） */
+.board.entering .cell {
+  animation: cell-in .32s cubic-bezier(.2, .8, .3, 1.2) both;
+  animation-delay: calc(var(--i, 0) * 12ms);
+}
+@keyframes cell-in {
+  from { opacity: 0; transform: scale(.6); }
+  to   { opacity: 1; transform: scale(1); }
+}
+
+/* 點對：彈一下＋綠色外框（困難模式也看得到「有點中」，但結束後不留痕跡） */
+/* 用 .board 前綴提高優先權，讓進場動畫期間點擊的回饋也看得到 */
+.board .cell.flash-ok { animation: ok .3s ease-out; animation-delay: 0s; }
+.board .cell.flash-bad { animation: bad .32s ease-out; animation-delay: 0s; }
+/* 開局前誤點：輕晃但不變紅（不計錯誤） */
+.board .cell.flash-nudge { animation: nudge .3s ease-out; animation-delay: 0s; }
+/* 提示數字 1 的位置 */
+.board .cell.cue { animation: cue .5s ease-in-out 3; animation-delay: 0s; }
 
 @keyframes ok {
-  from { box-shadow: inset 0 0 0 3px var(--ok); }
-  to   { box-shadow: inset 0 0 0 3px transparent; }
+  0%   { box-shadow: inset 0 0 0 4px var(--ok); transform: scale(.92); }
+  60%  { transform: scale(1.04); }
+  100% { box-shadow: inset 0 0 0 4px transparent; transform: scale(1); }
 }
 @keyframes bad {
   0%   { background: var(--bad); color: #fff; transform: translateX(0); }
-  25%  { transform: translateX(-3px); }
-  50%  { transform: translateX(3px); }
+  25%  { transform: translateX(-4px); }
+  50%  { transform: translateX(4px); }
+  75%  { transform: translateX(-2px); }
   100% { transform: translateX(0); }
+}
+@keyframes nudge {
+  0%, 100% { transform: translateX(0); }
+  33%  { transform: translateX(-3px); }
+  66%  { transform: translateX(3px); }
+}
+@keyframes cue {
+  0%, 100% { box-shadow: 0 0 0 0 transparent; transform: scale(1); }
+  50%  { box-shadow: 0 0 0 4px var(--accent); transform: scale(1.08); }
+}
+
+/* 完成慶祝：波浪從左上掃到右下 */
+.board.celebrate .cell {
+  animation: wave .5s ease-out both;
+  animation-delay: calc(var(--i, 0) * 15ms);
+}
+@keyframes wave {
+  0%   { transform: scale(1); }
+  40%  { transform: scale(1.08); background: color-mix(in srgb, var(--ok) 35%, var(--cell)); }
+  100% { transform: scale(1); }
 }
 
 /* 中央注視點：半透明細環 + 微弱中心點，不遮擋中央數字且不擋點擊 */
@@ -162,6 +241,7 @@ html, body {
   height: 22px;
   margin: -11px 0 0 -11px;
   border-radius: 50%;
+  border: 2px solid rgb(229 72 77 / .42); /* 不支援 color-mix 的瀏覽器降級 */
   border: 2px solid color-mix(in srgb, var(--bad) 42%, transparent);
   pointer-events: none;
   display: flex;
@@ -272,6 +352,19 @@ html, body {
   text-align: center;
 }
 .result::backdrop { background: rgb(0 0 0 / .45); }
+/* 結算彈窗進場：遮罩淡入、卡片彈出 */
+.result[open] { animation: dialog-in .28s cubic-bezier(.2, .8, .3, 1.15); }
+.result[open]::backdrop { animation: fade-in .25s ease-out; }
+@keyframes dialog-in {
+  from { opacity: 0; transform: translateY(12px) scale(.94); }
+  to   { opacity: 1; transform: none; }
+}
+@keyframes fade-in { from { opacity: 0; } }
+.result .big { animation: bump .4s ease-out .15s both; }
+.result .new-best { animation: cue .6s ease-in-out .3s 2; border-radius: 6px; }
+/* 分布圖長條從底部長出 */
+.result[open] .split-bar { animation: grow .4s ease-out both; transform-origin: bottom; }
+@keyframes grow { from { transform: scaleY(0); } }
 .result h2 { margin: 0 0 6px; }
 .result .big { font-size: 2.2rem; font-weight: 800; margin: 6px 0 10px; font-variant-numeric: tabular-nums; }
 .result ul { list-style: none; padding: 0; margin: 0 0 14px; line-height: 1.8; text-align: left; font-size: .92rem; }
@@ -285,6 +378,9 @@ html, body {
   font-weight: 700;
   letter-spacing: .02em;
 }
+.rating-badge.tier-s { background: rgb(47 158 102 / .18); }
+.rating-badge.tier-a { background: rgb(59 110 245 / .18); }
+.rating-badge.tier-b { background: rgb(217 119 6 / .18); }
 .rating-badge.tier-s { background: color-mix(in srgb, var(--ok) 18%, transparent); color: var(--ok); }
 .rating-badge.tier-a { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); }
 .rating-badge.tier-b { background: color-mix(in srgb, var(--warn) 18%, transparent); color: var(--warn); }
@@ -313,12 +409,33 @@ html, body {
   flex: 1;
   min-height: 4px;
   border-radius: 2px 2px 0 0;
+  background: rgb(59 110 245 / .7);
   background: color-mix(in srgb, var(--accent) 70%, transparent);
 }
 .split-bar.slowest { background: var(--bad); }
 .split-bar.fastest { background: var(--ok); }
 
+/* 降低動態：拿掉位移、縮放與過場，但保留「顏色」回饋。
+   舊版把對/錯閃爍壓成 0.01s（不到一幀），開啟系統「減少動態效果」的玩家完全看不到點錯。 */
 @media (prefers-reduced-motion: reduce) {
-  .cell, .progress-fill, .btn { transition: none; }
-  .cell.flash-ok, .cell.flash-bad { animation-duration: .01s; }
+  .cell, .progress-fill, .btn, .stat { transition: none; }
+  .board.entering .cell,
+  .board.celebrate .cell,
+  .result[open], .result[open]::backdrop, .result .big, .result[open] .split-bar,
+  .hud[data-status="ready"] .stat:first-child,
+  .bump, .stat.shake, .board .cell.flash-nudge { animation: none; }
+  .cell:active { transform: none; }
+  .board .cell.flash-ok { animation: ok-still .35s ease-out; }
+  .board .cell.flash-bad { animation: bad-still .45s ease-out; }
+  .board .cell.cue { animation: cue-still 1.5s steps(1) 1; }
+}
+@keyframes ok-still {
+  from { box-shadow: inset 0 0 0 4px var(--ok); }
+  to   { box-shadow: inset 0 0 0 4px transparent; }
+}
+@keyframes bad-still {
+  0%, 70% { background: var(--bad); color: #fff; }
+}
+@keyframes cue-still {
+  0%, 99% { box-shadow: 0 0 0 4px var(--accent); }
 }
