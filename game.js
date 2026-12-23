@@ -1,4 +1,4 @@
-/* 數字反應力 UI 層：負責 DOM、事件、計時顯示與最佳成績 */
+/* 舒爾特方格（Schulte-Grid）UI 層：負責 DOM、事件、計時顯示與最佳成績 */
 (function () {
   'use strict';
   const L = window.SchulteLogic;
