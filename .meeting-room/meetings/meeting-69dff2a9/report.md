@@ -9,8 +9,8 @@
 - 指定專案庫：git@github.com:TomoyaRT/Test-AI-Project-v1.git
 - 主線分支：main
 - 工作分支：feature/meeting-room
-- 合併狀態：自動合併處理中
-- 狀態：已完成並通過互相測試與使用者測試；合併主線已授權自動執行，系統自動合併處理中
+- 合併狀態：git flow 已完成：feature → dev 測試通過 → 已合併進主線 main，下載 main 就是最新成果 並 push 到 git@github.com:TomoyaRT/Test-AI-Project-v1.git
+- 狀態：已完成並通過互相測試與使用者測試；git flow 已完成：feature → dev 測試通過 → 已合併進主線 main，下載 main 就是最新成果 並 push 到 git@github.com:TomoyaRT/Test-AI-Project-v1.git
 
 ## 分工與成果
 
