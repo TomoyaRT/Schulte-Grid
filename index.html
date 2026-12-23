@@ -85,6 +85,12 @@
       <div class="chart-wrap">
         <p class="chart-title">各數字反應時間分布（2 → <span id="rTotal">25</span>）</p>
         <div id="rChart" class="split-chart" role="img" aria-label="各數字反應時間分布圖"></div>
+        <p class="chart-legend" aria-hidden="true">
+          <span class="key fastest">最快</span>
+          <span class="key slowest">卡最久</span>
+          <span class="key normal">其他</span>
+        </p>
+        <p id="rChartReadout" class="chart-readout" aria-live="polite">點按或滑過長條，查看各數字耗時</p>
       </div>
       <form method="dialog" class="dialog-actions">
         <button class="btn secondary" id="closeResult" value="close">關閉檢視</button>

@@ -85,6 +85,8 @@ html, body {
 .hud[data-status="finished"] .stat:nth-child(2) { box-shadow: inset 0 0 0 2px var(--ok); }
 /* 待機時「下一個 1」輕微呼吸，提示從哪裡開始 */
 .hud[data-status="ready"] .stat:first-child { animation: breathe 1.6s ease-in-out infinite; }
+/* 隱藏「下一個」時欄位是空的，呼吸提示反而像故障，一併關掉 */
+.hud.hide-next[data-status="ready"] .stat:first-child { animation: none; }
 @keyframes breathe {
   0%, 100% { box-shadow: inset 0 0 0 0 transparent; }
   50%      { box-shadow: inset 0 0 0 2px var(--accent); }
@@ -124,11 +126,20 @@ html, body {
 }
 
 /* 盤面尺寸：同時受寬度與「可用高度」限制。
-   舊版只用 72vh，在 700–800px 高的筆電視窗加上標題/HUD 後，
-   最下排格子與控制列會掉出畫面，必須邊玩邊捲動。300px 約為其他區塊的總高度。 */
-.app { --board-size: min(100vw - 32px, 528px, max(260px, 100vh - 300px)); }
+   扣除值＝盤面以外、需同屏顯示的區塊總高（上下內距＋標題＋HUD＋進度條＋兩列控制列＋提示＋間距），
+   近期紀錄面板允許在下方捲動。舊版只扣 300px，實際約 312px，700–800px 筆電視窗最下排與提示會溢出。 */
+.app { --chrome-h: 330px; --board-size: min(100vw - 32px, 528px, max(240px, 100vh - var(--chrome-h))); }
 @supports (height: 100dvh) {
-  .app { --board-size: min(100vw - 32px, 528px, max(260px, 100dvh - 300px)); }
+  .app { --board-size: min(100vw - 32px, 528px, max(240px, 100dvh - var(--chrome-h))); }
+}
+/* 矮視窗（≤820px，常見筆電瀏覽器可視高度）：收緊間距與標題，把空間讓給盤面 */
+@media (max-height: 820px) {
+  .app { --chrome-h: 280px; padding-top: 10px; padding-bottom: calc(10px + env(safe-area-inset-bottom)); gap: 8px; }
+  .top h1 { font-size: 1.35rem; }
+  .top .sub { margin-top: 2px; font-size: .88rem; }
+  .stat { padding: 6px 4px; }
+  .controls { gap: 6px 14px; }
+  .btn { padding: 8px 16px; }
 }
 
 /* 盤面：永遠維持正方形 */
@@ -183,7 +194,8 @@ html, body {
 /* 洗牌進場：每格依序淡入縮放（--i 為格子索引） */
 .board.entering .cell {
   animation: cell-in .32s cubic-bezier(.2, .8, .3, 1.2) both;
-  animation-delay: calc(var(--i, 0) * 12ms);
+  /* 錯開總長固定約 240ms（不隨格數變長），7×7 重開時不會半個盤面空白超過 0.5 秒 */
+  animation-delay: calc(var(--i, 0) * 240ms / (var(--n) * var(--n)));
 }
 @keyframes cell-in {
   from { opacity: 0; transform: scale(.6); }
@@ -223,12 +235,17 @@ html, body {
 
 /* 完成慶祝：波浪從左上掃到右下 */
 .board.celebrate .cell {
-  animation: wave .5s ease-out both;
-  animation-delay: calc(var(--i, 0) * 15ms);
+  animation: wave .45s ease-out both;
+  /* 錯開總長固定約 360ms，整段波浪 ≈ 810ms，game.js 的 CELEBRATE_MS 等它跑完才彈結算 */
+  animation-delay: calc(var(--i, 0) * 360ms / (var(--n) * var(--n)));
 }
 @keyframes wave {
   0%   { transform: scale(1); }
-  40%  { transform: scale(1.08); background: color-mix(in srgb, var(--ok) 35%, var(--cell)); }
+  40%  {
+    transform: scale(1.08);
+    background: rgb(47 158 102 / .35); /* 不支援 color-mix 的瀏覽器降級 */
+    background: color-mix(in srgb, var(--ok) 35%, var(--cell));
+  }
   100% { transform: scale(1); }
 }
 
@@ -414,6 +431,33 @@ html, body {
 }
 .split-bar.slowest { background: var(--bad); }
 .split-bar.fastest { background: var(--ok); }
+.split-bar.active { outline: 2px solid var(--text); outline-offset: 0; }
+.split-chart { touch-action: none; cursor: crosshair; }
+.chart-legend {
+  display: flex;
+  gap: 12px;
+  margin: 6px 0 2px;
+  font-size: .75rem;
+  color: var(--muted);
+}
+.chart-legend .key::before {
+  content: "";
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 4px;
+  border-radius: 2px;
+  vertical-align: -1px;
+}
+.chart-legend .fastest::before { background: var(--ok); }
+.chart-legend .slowest::before { background: var(--bad); }
+.chart-legend .normal::before { background: rgb(59 110 245 / .7); background: color-mix(in srgb, var(--accent) 70%, transparent); }
+.chart-readout {
+  margin: 0;
+  min-height: 1.3em;
+  font-size: .8rem;
+  font-variant-numeric: tabular-nums;
+}
 
 /* 降低動態：拿掉位移、縮放與過場，但保留「顏色」回饋。
    舊版把對/錯閃爍壓成 0.01s（不到一幀），開啟系統「減少動態效果」的玩家完全看不到點錯。 */

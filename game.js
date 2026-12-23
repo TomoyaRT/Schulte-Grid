@@ -36,6 +36,7 @@
     rBestLine: $('rBestLine'),
     rTotal: $('rTotal'),
     rChart: $('rChart'),
+    rChartReadout: $('rChartReadout'),
     again: $('again'),
     showResult: $('showResult'),
   };
@@ -49,6 +50,12 @@
   let resultTimerId = 0;
   let enterTimerId = 0;
   let audioCtx = null;
+
+  // 過場時長（需與 style.css 的 cell-in / wave 動畫總長一致）
+  const ENTER_MS = 700;      // 進場：錯開總長 240ms + 單格 320ms + 緩衝
+  const CELEBRATE_MS = 850;  // 慶祝波浪：錯開總長 360ms + 單格 450ms + 緩衝，之後才彈結算
+  const reducedMotion = () =>
+    typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   // ---------- 音效回饋（純 Web Audio API 合成，無外部檔案） ----------
   function ensureAudio() {
@@ -170,6 +177,7 @@
   function renderSplitChart(summary) {
     if (!el.rChart) return;
     if (el.rTotal) el.rTotal.textContent = state.total;
+    if (el.rChartReadout) el.rChartReadout.textContent = CHART_READOUT_HINT;
     const maxMs = Math.max(1, ...summary.splits.map((s) => s.ms));
     el.rChart.replaceChildren(
       ...summary.splits.map((s) => {
@@ -179,9 +187,41 @@
         else if (summary.fastest && s.number === summary.fastest.number) bar.classList.add('fastest');
         bar.style.height = `${Math.max(8, Math.round((s.ms / maxMs) * 100))}%`;
         bar.title = `數字 ${s.number}：${L.formatTime(s.ms)} 秒`;
+        bar.dataset.number = s.number;
+        bar.dataset.ms = s.ms;
         return bar;
       })
     );
+  }
+
+  // 分布圖讀值：title 在觸控裝置看不到，且 7×7 的長條只有幾 px 寬難以點中，
+  // 所以依手指／滑鼠的水平位置選最近的長條，並在圖下方顯示數字與耗時。
+  const CHART_READOUT_HINT = '點按或滑過長條，查看各數字耗時';
+  function showChartReadout(e) {
+    if (!el.rChart || !el.rChartReadout) return;
+    const bars = el.rChart.children;
+    if (!bars.length) return;
+    let bar = e.target && e.target.closest ? e.target.closest('.split-bar') : null;
+    if (typeof el.rChart.getBoundingClientRect === 'function' && typeof e.clientX === 'number') {
+      const r = el.rChart.getBoundingClientRect();
+      if (r.right > r.left) {
+        const ratio = Math.min(0.9999, Math.max(0, (e.clientX - r.left) / (r.right - r.left)));
+        bar = bars[Math.floor(ratio * bars.length)];
+      }
+    }
+    if (!bar || !bar.dataset || !bar.dataset.number) return;
+    Array.prototype.forEach.call(bars, (b) => b.classList.remove('active'));
+    bar.classList.add('active');
+    let tag = '';
+    if (bar.classList.contains('slowest')) tag = '（卡最久）';
+    else if (bar.classList.contains('fastest')) tag = '（最快）';
+    el.rChartReadout.textContent = `數字 ${bar.dataset.number}：${L.formatTime(Number(bar.dataset.ms))} 秒${tag}`;
+  }
+  if (el.rChart) {
+    el.rChart.addEventListener('pointerdown', showChartReadout);
+    el.rChart.addEventListener('pointermove', (e) => {
+      if (e.pointerType === 'mouse' || e.buttons) showChartReadout(e);
+    });
   }
 
   function updateProgress() {
@@ -218,12 +258,12 @@
     );
     setStatus('ready');
     lastPick = { cell: null, at: -Infinity };
-    pointerPending = { cell: null, at: -Infinity };
+    pointerPending = { cell: null, at: -Infinity, upAt: null };
     // 洗牌進場過場：每格依序淡入縮放，讓玩家清楚看到盤面已刷新
     el.board.classList.remove('celebrate');
     pulse(el.board, 'entering');
     clearTimeout(enterTimerId);
-    enterTimerId = setTimeout(() => el.board.classList.remove('entering'), 30 * state.total + 400);
+    enterTimerId = setTimeout(() => el.board.classList.remove('entering'), ENTER_MS);
 
     el.total.textContent = state.total;
     el.next.textContent = '1';
@@ -259,18 +299,26 @@
 
   // 用 pointerdown 而非 click，減少觸控/放開延遲，更貼近反應時間
   let lastPick = { cell: null, at: -Infinity }; // 鍵盤選取紀錄，用來排除隨後的合成 click
-  let pointerPending = { cell: null, at: -Infinity }; // 最近一次有效 pointerdown，其後同格的 click 屬於同一次點擊
+  // 最近一次有效 pointerdown；其後同格的 click 屬於同一次點擊。
+  // 以「放開時間」判斷而非按下時間：長按多久都不會在放開後被 click 重算一次，
+  // 而放開超過 1 秒才來的同格 click（輔助工具另行觸發）仍會正常處理。
+  let pointerPending = { cell: null, at: -Infinity, upAt: null };
   el.board.addEventListener('pointerdown', (e) => {
     const cell = e.target.closest('.cell');
     if (!cell || !state) return;
     if (e.isPrimary === false) return; // 多指觸控時只認第一根手指，避免邊緣誤觸連環扣錯
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     const now = performance.now();
-    pointerPending = { cell, at: now };
+    pointerPending = { cell, at: now, upAt: null };
     e.preventDefault();
     releaseControlFocus();
     handlePick(cell, now);
   });
+  const markPointerUp = () => {
+    if (pointerPending.cell && pointerPending.upAt === null) pointerPending.upAt = performance.now();
+  };
+  document.addEventListener('pointerup', markPointerUp);
+  document.addEventListener('pointercancel', markPointerUp);
 
   // click 備援：部分 WebView 與輔助工具（VoiceOver、Switch Control）只派發 click。
   // 由 pointerdown 或鍵盤處理過的同一次操作會跳過，避免算兩次（長按後放開也一樣）。
@@ -278,8 +326,8 @@
     const cell = e.target.closest('.cell');
     if (!cell || !state) return;
     const now = performance.now();
-    if (pointerPending.cell === cell && now - pointerPending.at < 5000) {
-      pointerPending = { cell: null, at: -Infinity };
+    if (pointerPending.cell === cell && (pointerPending.upAt === null || now - pointerPending.upAt < 1000)) {
+      pointerPending = { cell: null, at: -Infinity, upAt: null };
       return;
     }
     if (lastPick.cell === cell && now - lastPick.at < 1000) return;
@@ -429,12 +477,13 @@
     renderSplitChart(summary);
     el.hint.textContent = '完成！按「重新開始」或 R 鍵再挑戰一次。';
 
-    // 稍微延遲，讓最後一格的回饋看得到；若中途重開會在 newGame 清除
+    // 等慶祝波浪跑完再彈結算，避免彈窗蓋掉動畫；降低動態時沒有波浪，只留短暫停頓。
+    // 若中途重開會在 newGame 清除
     clearTimeout(resultTimerId);
     resultTimerId = setTimeout(() => {
       resultTimerId = 0;
       if (state.status === 'finished') openResult();
-    }, 250);
+    }, reducedMotion() ? 250 : CELEBRATE_MS);
     if (el.showResult) el.showResult.hidden = false;
   }
 
@@ -512,7 +561,12 @@
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.key !== 'r' && e.key !== 'R') return;
     const tag = e.target && e.target.tagName;
-    if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+    if (tag === 'SELECT' || tag === 'TEXTAREA') return;
+    // 勾選框／單選鈕不吃文字輸入，點完設定後按 R 應照常重開；文字類輸入框才放行給打字
+    if (tag === 'INPUT') {
+      const type = String(e.target.type || '').toLowerCase();
+      if (type !== 'checkbox' && type !== 'radio') return;
+    }
     e.preventDefault();
     newGame();
   });

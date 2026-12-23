@@ -210,6 +210,7 @@ function createHarness(initialStorage = {}, opts = {}) {
   const rBestLine = addEl('li', 'rBestLine');
   const rTotal = addEl('span', 'rTotal');
   const rChart = addEl('div', 'rChart');
+  const rChartReadout = addEl('p', 'rChartReadout');
   const again = addEl('button', 'again');
   const showResult = addEl('button', 'showResult', (el) => { el.hidden = true; });
 
@@ -283,6 +284,7 @@ function createHarness(initialStorage = {}, opts = {}) {
     performance: { now: () => nowMs },
     navigator: { vibrate: (ms) => vibrated.push(ms) },
     AudioContext: FakeAudioContext,
+    matchMedia: opts.matchMedia,
     Date,
     Math,
     Number,
@@ -340,7 +342,7 @@ function createHarness(initialStorage = {}, opts = {}) {
       progressTrack, progressFill, restart, themeBtn, size, hard,
       showFix, hideNext, sound, hint, historySummary, historyList,
       result, rRating, rTime, rErrors, rAccuracy, rAvg, rFast, rSlow,
-      rBestLine, rTotal, rChart, again, showResult,
+      rBestLine, rTotal, rChart, rChartReadout, again, showResult,
     },
     document,
     storageMap,
@@ -399,7 +401,7 @@ test('完整遊玩 1 到 25（含中途誤點）正確結算、存歷史與畫�
 
   // 250ms 後開啟結算彈窗
   assert.equal(h.el.result.open, false);
-  h.flushTimers(260);
+  h.flushTimers(900);
   assert.equal(h.el.result.open, true);
   assert.equal(h.el.result.modalShowCount, 1);
 
@@ -418,12 +420,12 @@ test('上一局按「再玩一次」後，下一局用 Esc 關閉結算不會誤
   h.el.size.dispatch('change');
 
   for (let n = 1; n <= 9; n++) h.clickNumber(n, 200);
-  h.flushTimers(260);
+  h.flushTimers(900);
   h.el.result.close('again');
   assert.equal(h.el.next.textContent, '1');
 
   for (let n = 1; n <= 9; n++) h.clickNumber(n, 200);
-  h.flushTimers(260);
+  h.flushTimers(900);
   assert.equal(h.el.result.open, true);
 
   // 模擬 Esc：close() 不帶回傳值
@@ -443,8 +445,8 @@ test('剛完賽 250ms 內立刻按重新開始，舊的結算彈窗不會誤跳�
   h.el.restart.dispatch('click');
   assert.equal(h.el.next.textContent, '1');
 
-  // 經過 300ms 仍不應跳出舊的結算彈窗
-  h.flushTimers(300);
+  // 經過完整慶祝時長仍不應跳出舊的結算彈窗
+  h.flushTimers(1000);
   assert.equal(h.el.result.open, false);
   assert.equal(h.el.result.modalShowCount, 0);
 });
@@ -575,7 +577,7 @@ test('進場過場、完成慶祝與「查看結算」重新開啟', () => {
   assert.ok(h.el.board.classList.contains('celebrate'));
   assert.equal(h.el.showResult.hidden, false);
 
-  h.flushTimers(260);
+  h.flushTimers(900);
   assert.equal(h.el.result.open, true);
   assert.equal(h.document.activeElement, h.el.again, '預設焦點在「再玩一次」');
   h.el.result.close('close');
@@ -694,7 +696,7 @@ test('結算彈窗點擊遮罩關閉、彈窗開啟時按 R 重開、Cmd+R 不�
   h.el.size.value = '3';
   h.el.size.dispatch('change');
   for (let n = 1; n <= 9; n++) h.clickNumber(n, 200);
-  h.flushTimers(260);
+  h.flushTimers(900);
   assert.equal(h.el.result.open, true);
 
   h.el.result.getBoundingClientRect = () => ({ left: 100, right: 400, top: 100, bottom: 500 });
@@ -737,4 +739,91 @@ test('最佳成績更新與未破紀錄提示正確，歷史紀錄最多保留 1
   }
   assert.equal(h.el.historyList.children.length, 10);
   assert.equal(h.el.best.textContent, '1.60s');
+});
+
+test('慶祝波浪跑完才彈結算；降低動態偏好時縮短等待', () => {
+  const h = createHarness();
+  h.el.size.value = '3';
+  h.el.size.dispatch('change');
+  for (let n = 1; n <= 9; n++) h.clickNumber(n, 200);
+  h.flushTimers(300);
+  assert.equal(h.el.result.open, false, '250ms 時慶祝動畫還在跑，不應被彈窗蓋住');
+  h.flushTimers(600);
+  assert.equal(h.el.result.open, true);
+
+  const rm = createHarness({}, { matchMedia: (q) => ({ matches: /reduce/.test(q) }) });
+  rm.el.size.value = '3';
+  rm.el.size.dispatch('change');
+  for (let n = 1; n <= 9; n++) rm.clickNumber(n, 200);
+  rm.flushTimers(260);
+  assert.equal(rm.el.result.open, true, '無波浪時不必久等');
+});
+
+test('進場過場固定約 0.7 秒結束，不隨格數變長', () => {
+  const h = createHarness();
+  h.el.size.value = '7';
+  h.el.size.dispatch('change');
+  assert.ok(h.el.board.classList.contains('entering'));
+  h.flushTimers(710);
+  assert.ok(!h.el.board.classList.contains('entering'));
+});
+
+test('焦點在勾選框時按 R 可重開，文字輸入框與下拉選單仍不攔截', () => {
+  const h = createHarness();
+  h.clickNumber(1, 0);
+  h.el.hard.type = 'checkbox';
+  const evt = h.document.dispatch('keydown', { key: 'r', target: h.el.hard });
+  assert.ok(evt.defaultPrevented);
+  assert.equal(h.el.next.textContent, '1', '勾選框焦點下 R 應重開');
+
+  h.clickNumber(1, 0);
+  const text = { tagName: 'INPUT', type: 'text' };
+  h.document.dispatch('keydown', { key: 'r', target: text });
+  h.document.dispatch('keydown', { key: 'r', target: h.el.size });
+  assert.equal(h.el.next.textContent, '2', '文字框與下拉選單的 R 不應重開');
+});
+
+test('長按超過 5 秒後放開，click 仍不重算；放開 1 秒後才來的同格 click 正常處理', () => {
+  const h = createHarness();
+  h.clickNumber(1, 0);
+  h.clickNumber(2, 100);
+  h.flushTimers(6000); // 長按 6 秒（舊版 5 秒時窗會在此重複扣錯）
+  h.document.dispatch('pointerup', {});
+  h.el.board.dispatch('click', { target: h.findCell(2) });
+  assert.equal(h.el.errors.textContent, '0');
+  assert.equal(h.el.next.textContent, '3');
+
+  // 輔助工具在放開很久之後另行派發 click：視為新的操作
+  h.clickNumber(3, 100);
+  h.document.dispatch('pointerup', {});
+  h.flushTimers(1500);
+  h.el.board.dispatch('click', { target: h.findCell(4) });
+  assert.equal(h.el.next.textContent, '5');
+});
+
+test('結算分布圖：依水平位置讀值，觸控也看得到數字與耗時，重開結算時重置', () => {
+  const h = createHarness();
+  h.el.size.value = '3';
+  h.el.size.dispatch('change');
+  for (let n = 1; n <= 9; n++) h.clickNumber(n, n === 5 ? 900 : 200);
+  const bars = h.el.rChart.children;
+  assert.equal(bars.length, 8);
+  assert.match(h.el.rChartReadout.textContent, /點按或滑過/);
+
+  h.el.rChart.getBoundingClientRect = () => ({ left: 0, right: 80, top: 0, bottom: 50 });
+  // 8 根長條各 10px 寬；x=35 落在第 4 根（數字 5，最慢）
+  h.el.rChart.dispatch('pointerdown', { target: h.el.rChart, clientX: 35, pointerType: 'touch' });
+  assert.match(h.el.rChartReadout.textContent, /數字 5：0\.90 秒（卡最久）/);
+  assert.ok(bars[3].classList.contains('active'));
+
+  // 手指拖曳可連續讀值；未按住的觸控 move 不改變
+  h.el.rChart.dispatch('pointermove', { target: h.el.rChart, clientX: 5, pointerType: 'touch', buttons: 1 });
+  assert.match(h.el.rChartReadout.textContent, /數字 2：/);
+  assert.ok(!bars[3].classList.contains('active'));
+  h.el.rChart.dispatch('pointermove', { target: h.el.rChart, clientX: 75, pointerType: 'touch', buttons: 0 });
+  assert.match(h.el.rChartReadout.textContent, /數字 2：/);
+
+  h.el.restart.dispatch('click');
+  for (let n = 1; n <= 9; n++) h.clickNumber(n, 200);
+  assert.match(h.el.rChartReadout.textContent, /點按或滑過/);
 });
