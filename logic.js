@@ -24,6 +24,9 @@
 
   /** 產生 size×size 的盤面（1..size² 隨機排列） */
   function createBoard(size = 5, rng = Math.random) {
+    if (!Number.isInteger(size) || size < 1) {
+      throw new RangeError('size must be a positive integer');
+    }
     const total = size * size;
     const nums = Array.from({ length: total }, (_, i) => i + 1);
     return shuffle(nums, rng);
@@ -31,10 +34,11 @@
 
   /** 建立一局新遊戲的狀態 */
   function createGame(size = 5, rng = Math.random) {
+    const board = createBoard(size, rng);
     return {
       size,
       total: size * size,
-      board: createBoard(size, rng),
+      board,
       next: 1,
       status: 'ready', // ready → playing → finished
       startTime: null,
@@ -67,7 +71,7 @@
       state.lastHitTime = now;
       state.splits.push(0); // 數字 1 是起點
     } else {
-      state.splits.push(now - state.lastHitTime);
+      state.splits.push(Math.max(0, now - state.lastHitTime));
       state.lastHitTime = now;
     }
 
@@ -86,7 +90,7 @@
   function elapsed(state, now) {
     if (state.startTime === null) return 0;
     const end = state.endTime !== null ? state.endTime : now;
-    return end - state.startTime;
+    return Math.max(0, end - state.startTime);
   }
 
   /** 找出卡最久的數字（不含起點 1） */
@@ -100,10 +104,96 @@
     return best;
   }
 
-  /** 毫秒格式化成「12.34」秒 */
-  function formatTime(ms) {
-    return (ms / 1000).toFixed(2);
+  /** 找出最快的數字（不含起點 1） */
+  function fastest(state) {
+    let best = null;
+    for (let i = 1; i < state.splits.length; i++) {
+      if (best === null || state.splits[i] < best.ms) {
+        best = { number: i + 1, ms: state.splits[i] };
+      }
+    }
+    return best;
   }
 
-  return { shuffle, createBoard, createGame, pick, elapsed, slowest, formatTime };
+  /** 平均每個切換耗時（毫秒，不含起點 1） */
+  function averageSplit(state) {
+    const count = state.splits.length - 1;
+    if (count <= 0) return 0;
+    return elapsed(state, state.lastHitTime ?? state.startTime) / count;
+  }
+
+  /** 正確率（0..100 的百分比數值） */
+  function accuracy(state) {
+    const hits = state.splits.length;
+    const attempts = hits + state.errors;
+    if (attempts === 0) return 100;
+    return (hits / attempts) * 100;
+  }
+
+  /**
+   * 依方格大小與完賽毫秒數給出訓練參考評級（以標準 5×5 基準按格數等比換算）。
+   * 5×5 基準：<15s 頂尖、15–22s 優秀、22–32s 良好、32–45s 穩健、>45s 暖身。
+   */
+  function ratePerformance(size, ms) {
+    const transitions = Math.max(1, size * size - 1);
+    const normalized5x5 = (ms / transitions) * 24;
+    if (normalized5x5 < 15000) return { tier: 'S', label: '頂尖專注' };
+    if (normalized5x5 < 22000) return { tier: 'A', label: '優秀反應' };
+    if (normalized5x5 < 32000) return { tier: 'B', label: '穩定良好' };
+    if (normalized5x5 < 45000) return { tier: 'C', label: '持續進步' };
+    return { tier: 'D', label: '熱身練習' };
+  }
+
+  /** 結算摘要 */
+  function summarize(state) {
+    const ms = elapsed(state, state.endTime ?? state.lastHitTime ?? 0);
+    return {
+      ms,
+      errors: state.errors,
+      accuracy: accuracy(state),
+      averageMs: averageSplit(state),
+      slowest: slowest(state),
+      fastest: fastest(state),
+      rating: ratePerformance(state.size, ms),
+      splits: state.splits.slice(1).map((stepMs, idx) => ({
+        number: idx + 2,
+        ms: stepMs,
+      })),
+    };
+  }
+
+  /** 新增歷史紀錄（新到舊，最多保留 max 筆） */
+  function addHistory(list, entry, max = 10) {
+    const safeList = Array.isArray(list) ? list : [];
+    return [entry, ...safeList].slice(0, max);
+  }
+
+  /** 計算歷史紀錄平均用時（毫秒）；空陣列回傳 null */
+  function historyAverage(list) {
+    if (!Array.isArray(list) || list.length === 0) return null;
+    const sum = list.reduce((acc, item) => acc + item.ms, 0);
+    return sum / list.length;
+  }
+
+  /** 毫秒格式化成「12.34」秒 */
+  function formatTime(ms) {
+    return (Math.max(0, ms) / 1000).toFixed(2);
+  }
+
+  return {
+    shuffle,
+    createBoard,
+    createGame,
+    pick,
+    elapsed,
+    slowest,
+    fastest,
+    averageSplit,
+    accuracy,
+    ratePerformance,
+    summarize,
+    addHistory,
+    historyAverage,
+    formatTime,
+  };
 });
