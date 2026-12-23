@@ -6,7 +6,6 @@
 
   const el = {
     board: $('board'),
-    fixation: $('fixation'),
     next: $('next'),
     time: $('time'),
     errors: $('errors'),
@@ -19,7 +18,6 @@
     themeBtn: $('themeBtn'),
     size: $('size'),
     hard: $('hard'),
-    showFix: $('showFix'),
     hideNext: $('hideNext'),
     sound: $('sound'),
     hint: $('hint'),
@@ -263,7 +261,7 @@
     updateProgress();
 
     if (wasReady) {
-      el.hint.textContent = '盯住中央注視點，用餘光找下一個數字。';
+      el.hint.textContent = '保持視線放鬆，用餘光找下一個數字。';
       rafId = requestAnimationFrame(tick);
     }
 
@@ -347,7 +345,6 @@
 
   function applyView() {
     el.board.classList.toggle('hard', el.hard.checked);
-    el.fixation.classList.toggle('off', !el.showFix.checked);
     el.hud.classList.toggle('hide-next', el.hideNext.checked);
     if (el.progressTrack) {
       el.progressTrack.classList.toggle('hidden', el.hideNext.checked);
@@ -359,7 +356,6 @@
     store.set(SETTINGS_KEY, {
       size: el.size.value,
       hard: el.hard.checked,
-      showFix: el.showFix.checked,
       hideNext: el.hideNext.checked,
       sound: el.sound ? el.sound.checked : true,
       theme,
@@ -371,7 +367,6 @@
     if (!s) return;
     if ([...el.size.options].some((o) => o.value === String(s.size))) el.size.value = String(s.size);
     el.hard.checked = !!s.hard;
-    el.showFix.checked = s.showFix !== false;
     el.hideNext.checked = !!s.hideNext;
     if (el.sound) el.sound.checked = s.sound !== false;
     if (THEMES.includes(s.theme)) theme = s.theme;
@@ -399,7 +394,6 @@
   el.size.addEventListener('change', () => { saveSettings(); newGame(); });
   // 換模式會影響成績公平性，所以重開一局
   el.hard.addEventListener('change', () => { saveSettings(); applyView(); newGame(); });
-  el.showFix.addEventListener('change', () => { saveSettings(); applyView(); });
   el.hideNext.addEventListener('change', () => { saveSettings(); applyView(); });
   if (el.sound) el.sound.addEventListener('change', saveSettings);
 

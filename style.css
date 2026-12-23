@@ -153,31 +153,6 @@ html, body {
   100% { transform: translateX(0); }
 }
 
-/* 中央注視點：半透明細環 + 微弱中心點，不遮擋中央數字且不擋點擊 */
-.fixation {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 22px;
-  height: 22px;
-  margin: -11px 0 0 -11px;
-  border-radius: 50%;
-  border: 2px solid color-mix(in srgb, var(--bad) 42%, transparent);
-  pointer-events: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-.fixation::after {
-  content: "";
-  width: 4px;
-  height: 4px;
-  border-radius: 50%;
-  background: var(--bad);
-  opacity: .42;
-}
-.fixation.off { display: none; }
-
 .controls {
   display: flex;
   flex-wrap: wrap;

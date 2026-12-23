@@ -146,7 +146,6 @@ function createHarness(initialStorage = {}) {
   };
 
   const board = addEl('div', 'board');
-  const fixation = addEl('div', 'fixation');
   const next = addEl('span', 'next');
   const time = addEl('span', 'time');
   const errors = addEl('span', 'errors');
@@ -164,7 +163,6 @@ function createHarness(initialStorage = {}) {
     el.value = '5';
   });
   const hard = addEl('input', 'hard', (el) => { el.checked = false; });
-  const showFix = addEl('input', 'showFix', (el) => { el.checked = true; });
   const hideNext = addEl('input', 'hideNext', (el) => { el.checked = false; });
   const sound = addEl('input', 'sound', (el) => { el.checked = true; });
   const hint = addEl('p', 'hint');
@@ -314,9 +312,9 @@ function createHarness(initialStorage = {}) {
 
   return {
     el: {
-      board, fixation, next, time, errors, best, total, hud,
+      board, next, time, errors, best, total, hud,
       progressTrack, progressFill, restart, themeBtn, size, hard,
-      showFix, hideNext, sound, hint, historySummary, historyList,
+      hideNext, sound, hint, historySummary, historyList,
       result, rRating, rTime, rErrors, rAccuracy, rAvg, rFast, rSlow,
       rBestLine, rTotal, rChart,
     },
