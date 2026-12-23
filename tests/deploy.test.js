@@ -25,3 +25,14 @@ test('發佈檔案都存在，且 index.html 引用的本地資源都在清單�
   const refs = [...html.matchAll(/(?:src|href)="([^"#:]+)"/g)].map((x) => x[1]);
   for (const r of refs) assert.ok(SITE_FILES.includes(r), 'index.html 引用了未發佈的檔案：' + r);
 });
+
+test('README 提供實際遊玩網址，且不再是未來式描述', () => {
+  const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
+  const url = 'https://tomoyart.github.io/Schulte-Grid/';
+  const play = readme.split('## 怎麼玩')[1].split('## ')[0];
+  const online = readme.split('## 線上遊玩（電腦／手機）')[1].split('## ')[0];
+  assert.ok(play.includes(`<${url}>`), '「怎麼玩」缺少可點擊遊玩網址');
+  assert.ok(online.includes(`<${url}>`), '「線上遊玩」缺少可點擊遊玩網址');
+  assert.doesNotMatch(readme, /啟用網站託管後/);
+  assert.match(online, /已同步填寫於 GitHub 右側 \*\*About → Website\*\*/);
+});

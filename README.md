@@ -6,7 +6,7 @@
 
 ## 怎麼玩
 
-1. **線上或本機開啟**：透過部署後的網站連結（支援電腦與手機瀏覽器），或直接在本機用瀏覽器開啟 `index.html`
+1. **線上或本機開啟**：直接開啟線上遊玩網址 **<https://tomoyart.github.io/Schulte-Grid/>**（支援電腦與手機瀏覽器），或在本機用瀏覽器開啟 `index.html`
 2. **揭開開始**：每局開始前盤面會被霧面遮住、看不到數字（避免先背位置）；手機或電腦點「點擊開始」，電腦也可按 `Space` / `Enter` 揭開
 3. **立即計時**：**按下開始的瞬間就開始計時**（找 1 的時間也算），從 1 依序點到最後一個數字結束
 4. **錯誤判定**：開始後點錯的格子會閃紅色並記一次錯誤
@@ -17,8 +17,9 @@
 
 ## 線上遊玩（電腦／手機）
 
+- **遊玩網址**：**<https://tomoyart.github.io/Schulte-Grid/>**（電腦、手機瀏覽器皆可直接開啟，免安裝）
 - **跨裝置支援**：版面會自動維持正方形並隨螢幕尺寸縮放，電腦支援滑鼠與鍵盤操作（`Tab` + `Enter` / `Space`、`R` 快速重開），手機以 `pointerdown` 低延遲觸控回應，免安裝 App 即可開啟瀏覽器遊玩。
-- **靜態部署設定**：已透過 `.github/workflows/pages.yml` 設定 GitHub Pages 自動部署，僅發佈遊戲執行所需的 5 個靜態檔案（`index.html`、`style.css`、`logic.js`、`game.js`、`sfx-data.js`），不含測試檔與專案開發紀錄。啟用網站託管後，正式遊玩網址將同步填寫於 GitHub 右側 **About → Website**。
+- **靜態部署設定**：已透過 `.github/workflows/pages.yml` 設定 GitHub Pages 自動部署，僅發佈遊戲執行所需的 5 個靜態檔案（`index.html`、`style.css`、`logic.js`、`game.js`、`sfx-data.js`），不含測試檔與專案開發紀錄。GitHub Pages 已啟用，正式遊玩網址 <https://tomoyart.github.io/Schulte-Grid/> 已同步填寫於 GitHub 右側 **About → Website**。
 
 ## 功能
 
