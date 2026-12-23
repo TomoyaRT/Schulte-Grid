@@ -52,17 +52,20 @@
     </section>
 
     <section class="controls">
-      <button id="restart" class="btn primary" type="button">重新開始</button>
-      <label class="opt">
-        <select id="size" aria-label="方格大小">
-          <option value="3">3×3</option>
-          <option value="4">4×4</option>
-          <option value="5" selected>5×5</option>
-          <option value="6">6×6</option>
-          <option value="7">7×7</option>
-        </select>
+      <button id="restart" class="btn primary ctrl" type="button">重新開始</button>
+      <select id="size" class="btn secondary ctrl ctrl-select" aria-label="方格大小">
+        <option value="3">3×3</option>
+        <option value="4">4×4</option>
+        <option value="5" selected>5×5</option>
+        <option value="6">6×6</option>
+        <option value="7">7×7</option>
+      </select>
+      <label class="btn secondary ctrl sound-toggle">
+        <input type="checkbox" id="sound" class="sr-only" checked />
+        <span class="sound-on" aria-hidden="true">🔊 音效：開</span>
+        <span class="sound-off" aria-hidden="true">🔇 音效：關</span>
+        <span class="sr-only">音效回饋</span>
       </label>
-      <label class="opt"><input type="checkbox" id="sound" checked /> 音效回饋</label>
     </section>
 
     <p class="hint" id="hint" role="status" aria-live="polite"></p>

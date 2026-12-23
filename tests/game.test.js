@@ -873,6 +873,24 @@ test('靜態檢核：標題改為「數字反應力」、副標依方格大小�
   assert.equal(h.el.hint.textContent, '');
 });
 
+test('靜態檢核：下方控制項（重新開始／方格大小／音效開關）統一按鈕樣式，音效關閉有對應樣式', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, '..', 'style.css'), 'utf8');
+  assert.match(html, /<button id="restart" class="btn primary ctrl"/);
+  assert.match(html, /<select id="size" class="btn secondary ctrl ctrl-select"/);
+  assert.match(html, /<label class="btn secondary ctrl sound-toggle">\s*<input type="checkbox" id="sound"/);
+  assert.match(html, /class="sound-on"[^>]*>[^<]*音效：開/);
+  assert.match(html, /class="sound-off"[^>]*>[^<]*音效：關/);
+  // 三個控制項同寬同高
+  assert.match(css, /\.controls\s*\{[^}]*grid-template-columns:\s*repeat\(3,\s*minmax\(0,\s*1fr\)\)/);
+  assert.match(css, /\.btn\.ctrl\s*\{[^}]*width:\s*100%;[^}]*height:\s*44px;/);
+  // 音效開／關兩種狀態各有樣式
+  assert.match(css, /\.sound-toggle:has\(input:checked\)\s*\{/);
+  assert.match(css, /\.sound-toggle:has\(input:not\(:checked\)\)\s*\{/);
+  assert.match(css, /input:not\(:checked\) ~ \.sound-off\s*\{\s*display:\s*inline;/);
+  assert.doesNotMatch(css, /\.opt\b/, '舊的 .opt 樣式已不再使用');
+});
+
 test('靜態檢核：已移除困難模式、隱藏下一個與主題切換，統一深色主題', () => {
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   const css = fs.readFileSync(path.join(__dirname, '..', 'style.css'), 'utf8');

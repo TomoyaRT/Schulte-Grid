@@ -309,22 +309,76 @@ html, body {
   100% { transform: translateX(0); }
 }
 
+/* 下方三個控制項（重新開始／方格大小／音效開關）統一寬高、圓角與字級 */
 .controls {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px 16px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  width: 100%;
+  max-width: 440px;
+  margin: 0 auto;
+}
+.btn.ctrl {
+  box-sizing: border-box;
+  width: 100%;
+  height: 44px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 6px;
+  font-size: .95rem;
+  line-height: 1;
+  white-space: nowrap;
 }
-.opt { font-size: .9rem; color: var(--muted); display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
-.opt input[type="checkbox"] { accent-color: var(--accent); }
-.opt select {
-  font: inherit;
-  padding: 5px 8px;
-  border-radius: 6px;
-  background: var(--card-solid);
-  color: var(--text);
-  border: 1px solid var(--cell-border);
+.btn.secondary.ctrl { border-color: var(--cell-border); font-weight: 600; }
+.btn.secondary.ctrl:hover { border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
+
+/* 方格大小：去掉原生下拉外觀，改成與按鈕同款，右側自繪箭頭 */
+.btn.secondary.ctrl-select {
+  appearance: none;
+  -webkit-appearance: none;
+  text-align: center;
+  text-align-last: center;
+  padding-right: 30px;
+  padding-left: 30px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%238b9bbd' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  background-size: 12px 8px;
+}
+.ctrl-select option { background: var(--card-solid); color: var(--text); }
+
+/* 音效開關：開啟時青藍亮框，關閉時暗灰、刪除線般的低調樣式 */
+.sound-toggle { position: relative; user-select: none; }
+.sound-toggle .sound-off { display: none; }
+.sound-toggle:has(input:checked) {
+  border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+  background: color-mix(in srgb, var(--accent) 14%, var(--cell-flat));
+  color: var(--accent);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+.sound-toggle:has(input:not(:checked)) {
+  background: var(--done);
+  border-style: dashed;
+  border-color: rgb(125 170 255 / .18);
+  color: var(--muted);
+}
+.sound-toggle input:not(:checked) ~ .sound-on { display: none; }
+.sound-toggle input:not(:checked) ~ .sound-off { display: inline; }
+.sound-toggle:has(input:focus-visible) { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 .btn {
