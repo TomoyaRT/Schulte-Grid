@@ -1,41 +1,26 @@
 :root {
-  --bg: #f4f5f7;
-  --card: #ffffff;
-  --text: #1d2330;
-  --muted: #6b7280;
-  --cell: #ffffff;
-  --cell-border: #d4d8e0;
-  --done: #e6e9ef;
-  --done-text: #a3aab8;
-  --ok: #2f9e66;
-  --bad: #e5484d;
-  --accent: #3b6ef5;
-  --warn: #d97706;
+  /* 統一深色主題：科技感深藍夜空＋冷色霓虹點綴 */
+  color-scheme: dark;
+  --bg: #070b18;
+  --bg-glow-1: rgb(56 189 248 / .14);   /* 左上青藍光暈 */
+  --bg-glow-2: rgb(129 140 248 / .14);  /* 右下靛紫光暈 */
+  --grid-line: rgb(125 211 252 / .045); /* 背景科技格線 */
+  --card: rgb(16 24 46 / .72);
+  --card-solid: #0f1730;
+  --card-border: rgb(125 211 252 / .14);
+  --text: #e6f0ff;
+  --muted: #8b9bbd;
+  --cell: linear-gradient(160deg, #142041 0%, #0d1530 100%);
+  --cell-flat: #111b38;
+  --cell-border: rgb(125 170 255 / .2);
+  --done: rgb(9 14 30 / .7);
+  --done-text: #34405e;
+  --ok: #34d399;
+  --bad: #f43f5e;
+  --accent: #38bdf8;
+  --accent-2: #818cf8;
+  --warn: #fbbf24;
   --streak: #f59e0b; /* 極速連擊的暖色光 */
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --bg: #12151c;
-    --card: #1b1f29;
-    --text: #e8ebf2;
-    --muted: #9099aa;
-    --cell: #232836;
-    --cell-border: #343a4a;
-    --done: #1a1e28;
-    --done-text: #4b5264;
-  }
-}
-
-:root[data-theme="dark"] {
-  --bg: #12151c;
-  --card: #1b1f29;
-  --text: #e8ebf2;
-  --muted: #9099aa;
-  --cell: #232836;
-  --cell-border: #343a4a;
-  --done: #1a1e28;
-  --done-text: #4b5264;
 }
 
 * { box-sizing: border-box; }
@@ -44,7 +29,15 @@ html, body {
   margin: 0;
   overflow-x: hidden;
   overflow-x: clip;
-  background: var(--bg);
+  min-height: 100%;
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(ellipse 70% 50% at 10% 0%, var(--bg-glow-1), transparent 70%),
+    radial-gradient(ellipse 60% 50% at 95% 100%, var(--bg-glow-2), transparent 70%),
+    linear-gradient(var(--grid-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 32px 32px, 32px 32px;
+  background-attachment: fixed;
   color: var(--text);
   font-family: system-ui, -apple-system, "PingFang TC", "Noto Sans TC", sans-serif;
   -webkit-tap-highlight-color: transparent;
@@ -65,7 +58,15 @@ html, body {
   justify-content: space-between;
   gap: 12px;
 }
-.top h1 { margin: 0; font-size: 1.6rem; }
+.top h1 {
+  margin: 0;
+  font-size: 1.6rem;
+  letter-spacing: .04em;
+  background: linear-gradient(90deg, #e6f0ff 0%, var(--accent) 60%, var(--accent-2) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
 .top .sub { margin: 4px 0 0; color: var(--muted); font-size: .95rem; }
 
 .hud {
@@ -75,6 +76,7 @@ html, body {
 }
 .stat {
   background: var(--card);
+  border: 1px solid var(--card-border);
   border-radius: 10px;
   padding: 8px 4px;
   text-align: center;
@@ -82,7 +84,6 @@ html, body {
 }
 .stat .label { display: block; font-size: .75rem; color: var(--muted); }
 .stat .value { font-size: 1.3rem; font-weight: 700; font-variant-numeric: tabular-nums; transition: color .25s ease; }
-.hud.hide-next .stat:first-child .value { visibility: hidden; }
 /* 高速連擊時，「下一個」數據卡微幅呼應節奏光色（不晃動、不搶視線） */
 .hud[data-speed="2"] .stat:first-child {
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent);
@@ -97,15 +98,14 @@ html, body {
 .progress-track {
   height: 4px;
   border-radius: 999px;
-  background: var(--cell-border);
+  background: rgb(125 170 255 / .12);
   overflow: hidden;
-  opacity: .75;
 }
-.progress-track.hidden { visibility: hidden; }
 .progress-fill {
   height: 100%;
   width: 0%;
-  background: var(--accent);
+  background: linear-gradient(90deg, var(--accent-2), var(--accent));
+  box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 60%, transparent);
   border-radius: 999px;
   transition: width .12s ease-out, background-color .3s;
 }
@@ -144,7 +144,9 @@ html, body {
   appearance: none;
   border: 1px solid var(--cell-border);
   border-radius: 8px;
-  background: var(--cell);
+  background: var(--cell-flat);
+  background-image: var(--cell);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .04);
   color: var(--text);
   font: inherit;
   font-weight: 700;
@@ -160,11 +162,12 @@ html, body {
   transition: background-color .12s, color .12s, filter .2s;
 }
 .cell:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
+@media (hover: hover) {
+  .board:not(.veiled) .cell:not(.done):hover { border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
+}
 
-/* 一般模式：點對變灰 */
-.cell.done { background: var(--done); color: var(--done-text); }
-/* 困難模式：點對外觀不變 */
-.board.hard .cell.done { background: var(--cell); color: var(--text); }
+/* 點對後暗下，讓還沒點的數字更突出 */
+.cell.done { background: var(--done); background-image: none; border-color: rgb(125 170 255 / .08); color: var(--done-text); }
 
 /* 開局遮罩：數字完全不可見（透明字＋模糊），霧面玻璃蓋在盤面上 */
 .board.veiled .cell {
@@ -189,9 +192,9 @@ html, body {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  border: 1px solid color-mix(in srgb, var(--cell-border) 70%, transparent);
+  border: 1px solid var(--card-border);
   border-radius: 14px;
-  background: color-mix(in srgb, var(--card) 55%, transparent);
+  background: rgb(10 16 34 / .55);
   -webkit-backdrop-filter: blur(14px) saturate(1.1);
   backdrop-filter: blur(14px) saturate(1.1);
   color: var(--text);
@@ -205,9 +208,9 @@ html, body {
   font-weight: 800;
   padding: 10px 26px;
   border-radius: 999px;
-  background: var(--accent);
-  color: #fff;
-  box-shadow: 0 6px 20px color-mix(in srgb, var(--accent) 35%, transparent);
+  background: linear-gradient(135deg, var(--accent) 0%, var(--accent-2) 100%);
+  color: #06101f;
+  box-shadow: 0 6px 24px color-mix(in srgb, var(--accent) 40%, transparent);
   animation: cover-breathe 2.2s ease-in-out infinite;
 }
 .cover-sub { font-size: .9rem; color: var(--muted); padding: 0 16px; text-align: center; }
@@ -314,11 +317,12 @@ html, body {
   justify-content: center;
 }
 .opt { font-size: .9rem; color: var(--muted); display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+.opt input[type="checkbox"] { accent-color: var(--accent); }
 .opt select {
   font: inherit;
   padding: 5px 8px;
   border-radius: 6px;
-  background: var(--card);
+  background: var(--card-solid);
   color: var(--text);
   border: 1px solid var(--cell-border);
 }
@@ -332,21 +336,20 @@ html, body {
   transition: opacity .12s, transform .08s;
 }
 .btn:active { transform: scale(.98); }
-.btn.primary { background: var(--accent); color: #fff; font-weight: 600; }
+.btn.primary {
+  background: linear-gradient(135deg, var(--accent) 0%, var(--accent-2) 100%);
+  color: #06101f;
+  font-weight: 700;
+  box-shadow: 0 4px 16px color-mix(in srgb, var(--accent) 30%, transparent);
+}
+.btn.primary:hover { filter: brightness(1.08); }
 .btn.secondary {
-  background: var(--done);
+  background: var(--cell-flat);
+  border: 1px solid var(--cell-border);
   color: var(--text);
   font-weight: 500;
 }
-.btn.ghost {
-  background: var(--card);
-  color: var(--muted);
-  border: 1px solid var(--cell-border);
-  padding: 6px 10px;
-  font-size: .82rem;
-  white-space: nowrap;
-}
-.btn.ghost:hover { color: var(--text); }
+.btn:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 
 .dialog-actions {
   display: flex;
@@ -358,7 +361,7 @@ html, body {
 
 .history {
   background: var(--card);
-  border: 1px solid var(--cell-border);
+  border: 1px solid var(--card-border);
   border-radius: 10px;
   padding: 10px 14px;
   font-size: .88rem;
@@ -383,23 +386,24 @@ html, body {
   justify-content: space-between;
   padding: 6px 8px;
   border-radius: 6px;
-  background: var(--bg);
+  background: rgb(7 11 24 / .6);
   font-variant-numeric: tabular-nums;
 }
 .history-item .meta { color: var(--muted); font-size: .82rem; }
 .history-empty { color: var(--muted); text-align: center; padding: 6px 0; }
 
 .result {
-  border: 0;
+  border: 1px solid var(--card-border);
   border-radius: 14px;
   padding: 20px 24px;
-  background: var(--card);
+  background: var(--card-solid);
+  box-shadow: 0 20px 60px rgb(0 0 0 / .5), 0 0 40px color-mix(in srgb, var(--accent) 10%, transparent);
   color: var(--text);
   min-width: min(320px, 90vw);
   max-width: 420px;
   text-align: center;
 }
-.result::backdrop { background: rgb(0 0 0 / .45); }
+.result::backdrop { background: rgb(3 6 15 / .65); }
 
 /* 過場：完賽收尾光波 → 結算彈窗上浮淡入 → 評級徽章彈出 → 長條圖依序長出 */
 .board.finished { animation: finish-wave .6s ease-out; }
@@ -466,7 +470,7 @@ html, body {
   gap: 2px;
   padding: 4px;
   border-radius: 8px;
-  background: var(--bg);
+  background: rgb(7 11 24 / .7);
 }
 .split-bar {
   flex: 1;

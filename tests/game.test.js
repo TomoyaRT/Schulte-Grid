@@ -169,13 +169,10 @@ function createHarness(initialStorage = {}, extraGlobals = {}) {
   progressTrack.className = 'progress-track';
   const progressFill = addEl('div', 'progressFill');
   const restart = addEl('button', 'restart');
-  const themeBtn = addEl('button', 'themeBtn');
   const size = addEl('select', 'size', (el) => {
     el.options = ['3', '4', '5', '6', '7'].map((v) => ({ value: v }));
     el.value = '5';
   });
-  const hard = addEl('input', 'hard', (el) => { el.checked = false; });
-  const hideNext = addEl('input', 'hideNext', (el) => { el.checked = false; });
   const sound = addEl('input', 'sound', (el) => { el.checked = true; });
   const hint = addEl('p', 'hint');
   const historySummary = addEl('summary', 'historySummary');
@@ -374,8 +371,8 @@ function createHarness(initialStorage = {}, extraGlobals = {}) {
   return {
     el: {
       board, cover, next, time, errors, best, total, hud,
-      progressTrack, progressFill, restart, themeBtn, size, hard,
-      hideNext, sound, hint, historySummary, historyList,
+      progressTrack, progressFill, restart, size, sound, hint,
+      historySummary, historyList,
       result, rRating, rTime, rErrors, rAccuracy, rAvg, rFast, rSlow,
       rBestLine, rTotal, rChart,
     },
@@ -494,7 +491,7 @@ test('剛完賽 250ms 內立刻按重新開始，舊的結算彈窗不會誤跳�
   assert.equal(h.el.result.modalShowCount, 0);
 });
 
-// 一次點擊產生的有音高聲部（排除「喀」的雜訊起音）
+// 一次點擊產生的有音高聲部（合成音的振盪器聲部）
 const pitched = (tones) => tones.filter((t) => t.type !== 'noise' && t.type !== 'sample');
 
 test('5x5 點擊音是穩定節奏：同階段音高固定，每 5 格升一階並播升級提示，音域不刺耳', () => {
@@ -506,9 +503,11 @@ test('5x5 點擊音是穩定節奏：同階段音高固定，每 5 格升一階�
     h.clickNumber(n, 500);
     perPick.push(h.audioTones.slice(before));
   }
-  // 每一下都有「喀」的起音，聽起來是點擊而不是嗶聲
+  // 每一下都有點擊聲，而且不再疊白噪音層（老闆反映聽起來像噪音）
   perPick.forEach((tones, i) => {
-    assert.ok(tones.some((t) => t.type === 'noise'), `第 ${i + 1} 格應有點擊起音`);
+    assert.ok(pitched(tones).length >= 1, `第 ${i + 1} 格應有點擊聲`);
+    assert.ok(!tones.some((t) => t.type === 'noise'), `第 ${i + 1} 格不應有噪音層`);
+    assert.ok(pitched(tones).every((t) => t.glideFrom === 0), `第 ${i + 1} 格不應有生硬的起音滑音`);
   });
 
   const clickFreq = perPick.map((tones) => pitched(tones)[0].freq);
@@ -585,24 +584,8 @@ test('有載入真實音檔（window.SchulteSfx）時改播音檔，並依階段
   assert.ok(h.audioTones.slice(beforeFinish).some((t) => t.sampleBytes === 40), '完賽播過關音檔');
 });
 
-test('設定切換、主題循環與重載持久化，以及 R 鍵快速重開', () => {
+test('R 鍵快速重開，大小與音效設定重載後保留', () => {
   const h = createHarness();
-
-  // 切換困難模式與隱藏下一個
-  h.el.hard.checked = true;
-  h.el.hard.dispatch('change');
-  assert.ok(h.el.board.classList.contains('hard'));
-
-  h.el.hideNext.checked = true;
-  h.el.hideNext.dispatch('change');
-  assert.ok(h.el.hud.classList.contains('hide-next'));
-  assert.ok(h.el.progressTrack.classList.contains('hidden'));
-
-  // 切換主題：system -> light -> dark
-  h.el.themeBtn.dispatch('click');
-  assert.equal(h.document.documentElement.getAttribute('data-theme'), 'light');
-  h.el.themeBtn.dispatch('click');
-  assert.equal(h.document.documentElement.getAttribute('data-theme'), 'dark');
 
   // 開始一局並用 R 鍵重開
   h.reveal();
@@ -617,13 +600,18 @@ test('設定切換、主題循環與重載持久化，以及 R 鍵快速重開',
   h.document.dispatch('keydown', { key: 'r', target: h.el.size });
   assert.equal(h.el.next.textContent, '2');
 
-  // 以同一份 localStorage 重新載入，確認設定保留
+  // 切換大小與音效後，以同一份 localStorage 重新載入，確認設定保留
+  h.el.size.value = '6';
+  h.el.size.dispatch('change');
+  h.el.sound.checked = false;
+  h.el.sound.dispatch('change');
   const saved = Object.fromEntries(h.storageMap.entries());
+  assert.deepEqual(JSON.parse(saved['schulte.settings']), { size: '6', sound: false });
   const h2 = createHarness(saved);
-  assert.equal(h2.el.hard.checked, true);
-  assert.equal(h2.el.hideNext.checked, true);
-  assert.equal(h2.document.documentElement.getAttribute('data-theme'), 'dark');
-  assert.equal(h2.el.themeBtn.textContent, '主題：深色');
+  assert.equal(h2.el.board.children.length, 36);
+  assert.equal(h2.el.sound.checked, false);
+  // 統一深色主題：不再寫入 data-theme
+  assert.equal(h2.document.documentElement.getAttribute('data-theme'), null);
 });
 
 test('開局遮罩：揭開前看不到也點不到數字，每局重開都重新遮住並重新洗牌', () => {
@@ -781,12 +769,12 @@ test('小尺寸 3x3 每 3 格一階段、完賽銜接正確，且靜音時不建
   assert.equal(muted.audioTones.length, 0);
 });
 
-test('遮罩無障礙焦點、鍵盤防連發、切換模式重置與舊版設定相容', () => {
-  // 舊版含 showFix 欄位的設定能安全載入且不報錯
+test('遮罩無障礙焦點、鍵盤防連發、切換大小重置與舊版設定相容', () => {
+  // 舊版含 showFix / hard / hideNext / theme 欄位的設定能安全載入，已移除的功能被忽略
   const h = createHarness({
     'schulte.settings': JSON.stringify({
       size: '4',
-      hard: false,
+      hard: true,
       showFix: true,
       hideNext: true,
       sound: true,
@@ -794,8 +782,10 @@ test('遮罩無障礙焦點、鍵盤防連發、切換模式重置與舊版設�
     }),
   });
   assert.equal(h.el.board.children.length, 16);
-  assert.equal(h.el.hideNext.checked, true);
-  assert.equal(h.document.documentElement.getAttribute('data-theme'), 'light');
+  assert.equal(h.el.board.classList.contains('hard'), false, '困難模式已移除，舊設定不應生效');
+  assert.equal(h.el.hud.classList.contains('hide-next'), false, '隱藏下一個已移除，舊設定不應生效');
+  assert.equal(h.el.progressTrack.classList.contains('hidden'), false);
+  assert.equal(h.document.documentElement.getAttribute('data-theme'), null, '主題固定深色，舊的 light 設定不應套用');
 
   // 遮罩中在 SUMMARY / 一般 BUTTON 上按 Space 不誤揭開
   const fakeSummary = new FakeElement('summary');
@@ -823,11 +813,11 @@ test('遮罩無障礙焦點、鍵盤防連發、切換模式重置與舊版設�
   h.document.dispatch('keydown', { key: 'r', repeat: true });
   assert.equal(h.el.next.textContent, '2', '長按 R 不應重複重建盤面');
 
-  // 高速連擊中切換困難模式：立即重開、重新遮罩、速度退回 0
+  // 高速連擊中切換大小：立即重開、重新遮罩、速度退回 0
   for (let n = 2; n <= 4; n++) h.clickNumber(n, 250);
   assert.equal(h.el.board.dataset.speed, '3');
-  h.el.hard.checked = true;
-  h.el.hard.dispatch('change');
+  h.el.size.value = '5';
+  h.el.size.dispatch('change');
   assert.equal(h.el.board.classList.contains('veiled'), true);
   assert.equal(h.el.board.dataset.speed, '0');
   assert.equal(h.el.next.textContent, '1');
@@ -841,12 +831,64 @@ test('靜態檢核：HTML/CSS 無中央紅點殘留且所有 DOM ID 對應完整
 
   const requiredIds = [
     'board', 'cover', 'next', 'time', 'errors', 'best', 'total',
-    'progressFill', 'restart', 'themeBtn', 'size', 'hard', 'hideNext',
-    'sound', 'hint', 'historySummary', 'historyList', 'result',
+    'progressFill', 'restart', 'size', 'sound', 'hint', 'historySummary', 'historyList', 'result',
     'rRating', 'rTime', 'rErrors', 'rAccuracy', 'rAvg', 'rFast',
     'rSlow', 'rBestLine', 'rTotal', 'rChart',
   ];
   for (const id of requiredIds) {
     assert.ok(html.includes(`id="${id}"`), `index.html 缺少 id="${id}"`);
   }
+});
+
+test('靜態檢核：已移除困難模式、隱藏下一個與主題切換，統一深色主題', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, '..', 'style.css'), 'utf8');
+  for (const id of ['themeBtn', 'hard', 'hideNext']) {
+    assert.ok(!html.includes(`id="${id}"`), `index.html 不應再有 id="${id}"`);
+    assert.ok(!gameSource.includes(`$('${id}')`), `game.js 不應再取用 #${id}`);
+  }
+  assert.match(html, /<meta name="color-scheme" content="dark"/);
+  assert.doesNotMatch(css, /prefers-color-scheme|data-theme/, '不應再有淺色／主題切換樣式');
+  assert.doesNotMatch(css, /\.hard\b|hide-next/, '不應殘留已移除功能的樣式');
+});
+
+test('真實音效：sfx-data.js 提供四個 WAV 音檔，且在 game.js 之前載入、有 CREDITS 出處', () => {
+  const root = path.join(__dirname, '..');
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  const sfxIdx = html.indexOf('src="sfx-data.js"');
+  assert.ok(sfxIdx > 0 && sfxIdx < html.indexOf('src="game.js"'), 'sfx-data.js 要在 game.js 之前載入');
+
+  const sandbox = { window: {} };
+  vm.runInNewContext(fs.readFileSync(path.join(root, 'sfx-data.js'), 'utf8'), sandbox);
+  const sfx = sandbox.window.SchulteSfx;
+  for (const name of ['tick', 'milestone', 'bad', 'finish']) {
+    const buf = Buffer.from(sfx[name], 'base64');
+    assert.equal(buf.toString('ascii', 0, 4), 'RIFF', `${name} 應為 WAV`);
+    assert.equal(buf.toString('ascii', 8, 12), 'WAVE', `${name} 應為 WAV`);
+    const sampleRate = buf.readUInt32LE(24);
+    const byteRate = buf.readUInt32LE(28);
+    const seconds = (buf.length - 44) / byteRate;
+    assert.ok(sampleRate >= 22050, `${name} 取樣率過低`);
+    // 點擊音要短，連點時才不會糊成一片
+    if (name === 'tick') assert.ok(seconds < 0.25, `tick 長度 ${seconds.toFixed(3)}s 太長`);
+    else assert.ok(seconds < 0.6, `${name} 長度 ${seconds.toFixed(3)}s 太長`);
+  }
+
+  const credits = fs.readFileSync(path.join(root, 'CREDITS.md'), 'utf8');
+  assert.match(credits, /kenney\.nl\/assets\/interface-sounds/);
+  assert.match(credits, /CC0/);
+});
+
+test('載入實際的 sfx-data.js 時，整局點擊都走真實音檔且不產生噪音層', () => {
+  const sandbox = { window: {} };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'sfx-data.js'), 'utf8'), sandbox);
+  const h = createHarness({}, { SchulteSfx: sandbox.window.SchulteSfx });
+  h.reveal();
+  for (let n = 1; n <= 25; n++) {
+    const before = h.audioTones.length;
+    h.clickNumber(n, 400);
+    const tones = h.audioTones.slice(before);
+    assert.ok(tones.length >= 1 && tones.every((t) => t.type === 'sample'), `第 ${n} 格應只播真實音檔`);
+  }
+  h.clickNumber(3, 100); // 完賽後點擊不再發聲
 });
