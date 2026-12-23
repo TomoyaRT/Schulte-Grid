@@ -56,6 +56,7 @@
    */
   function pick(state, value, now) {
     if (state.status === 'finished') return { result: 'ignored', value };
+    if (!Number.isFinite(now)) return { result: 'ignored', value }; // 非法時間不得污染計時資料
 
     if (value !== state.next) {
       if (state.status === 'playing') {
@@ -134,27 +135,66 @@
    * 依方格大小與完賽毫秒數給出訓練參考評級（以標準 5×5 基準按格數等比換算）。
    * 5×5 基準：<15s 頂尖、15–22s 優秀、22–32s 良好、32–45s 穩健、>45s 暖身。
    */
-  function ratePerformance(size, ms) {
+  const TIERS = [
+    { tier: 'S', label: '頂尖專注' },
+    { tier: 'A', label: '優秀反應' },
+    { tier: 'B', label: '穩定良好' },
+    { tier: 'C', label: '持續進步' },
+    { tier: 'D', label: '熱身練習' },
+  ];
+
+  /**
+   * 第三參數 accuracyPct 可省略（相容舊呼叫）；提供時，亂點會降級：
+   * 正確率 < 90% 降一級、< 75% 降兩級，避免靠亂點刷到 S。
+   */
+  function ratePerformance(size, ms, accuracyPct = 100) {
     const transitions = Math.max(1, size * size - 1);
     const normalized5x5 = (ms / transitions) * 24;
-    if (normalized5x5 < 15000) return { tier: 'S', label: '頂尖專注' };
-    if (normalized5x5 < 22000) return { tier: 'A', label: '優秀反應' };
-    if (normalized5x5 < 32000) return { tier: 'B', label: '穩定良好' };
-    if (normalized5x5 < 45000) return { tier: 'C', label: '持續進步' };
-    return { tier: 'D', label: '熱身練習' };
+    let idx;
+    if (normalized5x5 < 15000) idx = 0;
+    else if (normalized5x5 < 22000) idx = 1;
+    else if (normalized5x5 < 32000) idx = 2;
+    else if (normalized5x5 < 45000) idx = 3;
+    else idx = 4;
+    if (accuracyPct < 75) idx += 2;
+    else if (accuracyPct < 90) idx += 1;
+    return { ...TIERS[Math.min(idx, TIERS.length - 1)] };
+  }
+
+  /** 清洗本機讀出的歷史紀錄：非陣列或格式不對的項目一律丟棄，避免壞資料讓畫面崩潰 */
+  function sanitizeHistory(list) {
+    if (!Array.isArray(list)) return [];
+    return list.filter(
+      (item) =>
+        item !== null &&
+        typeof item === 'object' &&
+        Number.isFinite(item.ms) &&
+        item.ms >= 0
+    ).map((item) => ({
+      ms: item.ms,
+      errors: Number.isFinite(item.errors) ? item.errors : 0,
+      tier: typeof item.tier === 'string' ? item.tier : '-',
+      at: Number.isFinite(item.at) ? item.at : 0,
+    }));
+  }
+
+  /** 清洗最佳成績：必須是有限且 >= 0 的數字，否則視為沒有紀錄 */
+  function sanitizeBest(value) {
+    return Number.isFinite(value) && value >= 0 ? value : null;
   }
 
   /** 結算摘要 */
   function summarize(state) {
     const ms = elapsed(state, state.endTime ?? state.lastHitTime ?? 0);
+    const acc = accuracy(state);
     return {
       ms,
       errors: state.errors,
-      accuracy: accuracy(state),
+      accuracy: acc,
       averageMs: averageSplit(state),
       slowest: slowest(state),
       fastest: fastest(state),
-      rating: ratePerformance(state.size, ms),
+      rating: ratePerformance(state.size, ms, acc),
       splits: state.splits.slice(1).map((stepMs, idx) => ({
         number: idx + 2,
         ms: stepMs,
@@ -170,9 +210,10 @@
 
   /** 計算歷史紀錄平均用時（毫秒）；空陣列回傳 null */
   function historyAverage(list) {
-    if (!Array.isArray(list) || list.length === 0) return null;
-    const sum = list.reduce((acc, item) => acc + item.ms, 0);
-    return sum / list.length;
+    const clean = sanitizeHistory(list);
+    if (clean.length === 0) return null;
+    const sum = clean.reduce((acc, item) => acc + item.ms, 0);
+    return sum / clean.length;
   }
 
   /** 毫秒格式化成「12.34」秒 */
@@ -194,6 +235,8 @@
     summarize,
     addHistory,
     historyAverage,
+    sanitizeHistory,
+    sanitizeBest,
     formatTime,
   };
 });

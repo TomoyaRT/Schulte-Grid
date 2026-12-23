@@ -119,3 +119,47 @@ test('formatTime', () => {
   assert.equal(L.formatTime(0), '0.00');
   assert.equal(L.formatTime(-50), '0.00');
 });
+
+test('ratePerformance 正確率過低會降級（避免亂點刷 S），不給正確率時維持舊行為', () => {
+  assert.equal(L.ratePerformance(5, 12000, 100).tier, 'S');
+  assert.equal(L.ratePerformance(5, 12000, 89).tier, 'A');
+  assert.equal(L.ratePerformance(5, 12000, 70).tier, 'B');
+  assert.equal(L.ratePerformance(5, 55000, 50).tier, 'D', '最低不會超出 D');
+  assert.equal(L.ratePerformance(5, 12000).tier, 'S');
+});
+
+test('summarize 的評級會考慮錯誤次數', () => {
+  const s = L.createGame(3, () => 0);
+  let t = 0;
+  for (let n = 1; n <= 9; n++) {
+    L.pick(s, n, t);
+    if (n < 9) for (let k = 0; k < 2; k++) L.pick(s, n === 1 ? 9 : 1, t); // 每步亂點 2 次
+    t += 100;
+  }
+  assert.equal(s.status, 'finished');
+  assert.ok(L.summarize(s).accuracy < 75);
+  assert.equal(L.summarize(s).rating.tier, 'B'); // 速度是 S，但正確率 < 75% 降兩級
+});
+
+test('pick 遇到非法時間不會污染計時資料', () => {
+  const s = L.createGame(3, () => 0);
+  assert.equal(L.pick(s, 1, NaN).result, 'ignored');
+  assert.equal(s.status, 'ready');
+  assert.equal(s.splits.length, 0);
+});
+
+test('sanitizeHistory / sanitizeBest 清除壞掉的本機資料', () => {
+  assert.deepEqual(L.sanitizeHistory('oops'), []);
+  assert.deepEqual(L.sanitizeHistory({ ms: 1 }), []);
+  assert.deepEqual(L.sanitizeHistory(null), []);
+  const clean = L.sanitizeHistory([null, 3, { ms: 'x' }, { ms: -1 }, { ms: 5000, errors: 2, tier: 'A', at: 1 }, { ms: 4000 }]);
+  assert.deepEqual(clean, [
+    { ms: 5000, errors: 2, tier: 'A', at: 1 },
+    { ms: 4000, errors: 0, tier: '-', at: 0 },
+  ]);
+  assert.equal(L.historyAverage([{ ms: 'bad' }, { ms: 3000 }]), 3000);
+  assert.equal(L.sanitizeBest(1234), 1234);
+  assert.equal(L.sanitizeBest('1234'), null);
+  assert.equal(L.sanitizeBest(NaN), null);
+  assert.equal(L.sanitizeBest(-5), null);
+});
