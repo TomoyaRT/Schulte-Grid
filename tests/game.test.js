@@ -479,6 +479,13 @@ test('正確音效隨進度由低到高、能量層逐段疊加，衝刺段有�
   assert.equal(perPick[22].length, 4);
   assert.ok(perPick[22][0].glideFrom > 0 && perPick[22][0].glideFrom < perPick[22][0].freq);
   assert.equal(perPick[0][0].glideFrom, 0, '起步段不上滑');
+
+  // 最後一格（25）完賽琶音應承接第 24 格並往上突破，不往下掉
+  const beforeFinish = h.audioTones.length;
+  h.clickNumber(25, 500);
+  const finishTones = h.audioTones.slice(beforeFinish);
+  assert.ok(finishTones.length >= 4);
+  assert.ok(Math.max(...finishTones.map((t) => t.freq)) > mainFreqs[23], '完賽最高音應高於第 24 格');
 });
 
 test('設定切換、主題循環與重載持久化，以及 R 鍵快速重開', () => {

@@ -88,11 +88,11 @@
     } catch (_) { /* 瀏覽器限制或環境不支援時靜默忽略 */ }
   }
 
-  // 五聲音階（C 大調五聲，從 C4 往上約兩個半八度），每點對一格就往上爬一階
-  const PENTA = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24, 26, 28];
+  // 五聲音階（C 大調五聲，從 C4 爬升整整兩個八度至 C6），倒數第二格正好抵達最高點並銜接完賽琶音
+  const PENTA = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24];
   const BASE_HZ = 261.63;
   function progressFreq(completed, total) {
-    const r = total > 1 ? (completed - 1) / (total - 1) : 1;
+    const r = total > 2 ? (completed - 1) / (total - 2) : 1;
     const idx = Math.round(Math.min(1, Math.max(0, r)) * (PENTA.length - 1));
     return BASE_HZ * Math.pow(2, PENTA[idx] / 12);
   }
@@ -134,13 +134,14 @@
     } else if (kind === 'bad') {
       playBeep(175, 0.1, 'triangle', 0.075);
     } else if (kind === 'finish') {
-      // 完成：上行琶音收在高八度和弦，接續衝刺段的能量
-      playBeep(523.25, 0.09, 'sine', 0.065, 0);
-      playBeep(659.25, 0.09, 'sine', 0.065, 0.07);
-      playBeep(783.99, 0.1, 'sine', 0.065, 0.14);
-      playBeep(1046.5, 0.32, 'triangle', 0.06, 0.21);
-      playBeep(523.25, 0.32, 'sine', 0.035, 0.21);
-      playBeep(783.99, 0.32, 'sine', 0.03, 0.21);
+      // 完成：承接衝刺段頂點 C6 往上衝出琶音（C6→E6→G6），收在飽滿的 C 大調和弦
+      playBeep(1046.5, 0.085, 'sine', 0.055, 0);
+      playBeep(1318.51, 0.09, 'sine', 0.052, 0.065);
+      playBeep(1567.98, 0.1, 'sine', 0.045, 0.13);
+      playBeep(1318.51, 0.34, 'triangle', 0.045, 0.195);
+      playBeep(1046.5, 0.34, 'triangle', 0.05, 0.195);
+      playBeep(783.99, 0.34, 'sine', 0.032, 0.195);
+      playBeep(523.25, 0.34, 'sine', 0.032, 0.195);
     }
   }
 
