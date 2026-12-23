@@ -176,10 +176,11 @@ function createHarness(initialStorage = {}) {
       el.open = true;
       el.modalShowCount += 1;
     };
-    el.close = (ret = '') => {
+    // 與瀏覽器規格一致：close() 不帶參數（含 Esc 取消）時保留原本的 returnValue
+    el.close = (ret) => {
       const wasOpen = el.open;
       el.open = false;
-      el.returnValue = ret;
+      if (ret !== undefined) el.returnValue = ret;
       if (wasOpen) el.dispatch('close');
     };
   });
@@ -387,6 +388,25 @@ test('完整遊玩 1 到 25（含中途誤點）正確結算、存歷史與畫�
   h.el.result.close('again');
   assert.equal(h.el.next.textContent, '1');
   assert.equal(h.el.progressFill.style.width, '0%');
+});
+
+test('上一局按「再玩一次」後，下一局用 Esc 關閉結算不會誤開新局', () => {
+  const h = createHarness();
+  h.el.size.value = '3';
+  h.el.size.dispatch('change');
+
+  for (let n = 1; n <= 9; n++) h.clickNumber(n, 200);
+  h.flushTimers(260);
+  h.el.result.close('again');
+  assert.equal(h.el.next.textContent, '1');
+
+  for (let n = 1; n <= 9; n++) h.clickNumber(n, 200);
+  h.flushTimers(260);
+  assert.equal(h.el.result.open, true);
+
+  // 模擬 Esc：close() 不帶回傳值
+  h.el.result.close();
+  assert.equal(h.el.next.textContent, '✓', 'Esc 關閉應保留已完成盤面供檢視');
 });
 
 test('剛完賽 250ms 內立刻按重新開始，舊的結算彈窗不會誤跳出', () => {

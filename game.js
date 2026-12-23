@@ -231,6 +231,7 @@
   // 鍵盤操作（Enter / Space）作為無障礙備援
   el.board.addEventListener('keydown', (e) => {
     if (e.key !== 'Enter' && e.key !== ' ') return;
+    if (e.repeat) return; // 長按不重複觸發，避免一次誤按累計多次錯誤
     const cell = e.target.closest('.cell');
     if (!cell) return;
     e.preventDefault();
@@ -327,6 +328,8 @@
     resultTimerId = setTimeout(() => {
       resultTimerId = 0;
       if (state.status === 'finished' && typeof el.result.showModal === 'function') {
+        // 瀏覽器在 Esc 關閉時不會重設 returnValue，需先清空，避免沿用上一局的 'again' 而誤開新局
+        el.result.returnValue = '';
         el.result.showModal();
       }
     }, 250);
