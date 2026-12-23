@@ -1,0 +1,447 @@
+// 執行：node --test
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const logicSource = fs.readFileSync(path.join(__dirname, '..', 'logic.js'), 'utf8');
+const gameSource = fs.readFileSync(path.join(__dirname, '..', 'game.js'), 'utf8');
+
+class FakeClassList {
+  constructor(el) {
+    this._set = new Set();
+    this._el = el;
+  }
+  add(...names) {
+    names.forEach((n) => this._set.add(n));
+  }
+  remove(...names) {
+    names.forEach((n) => this._set.delete(n));
+  }
+  toggle(name, force) {
+    if (force === undefined) {
+      if (this._set.has(name)) {
+        this._set.delete(name);
+        return false;
+      }
+      this._set.add(name);
+      return true;
+    }
+    if (force) this._set.add(name);
+    else this._set.delete(name);
+    return !!force;
+  }
+  contains(name) {
+    return this._set.has(name);
+  }
+  setFromString(str) {
+    this._set = new Set(String(str).split(/\s+/).filter(Boolean));
+  }
+  toString() {
+    return [...this._set].join(' ');
+  }
+}
+
+class FakeElement {
+  constructor(tagName, id = '') {
+    this.tagName = tagName.toUpperCase();
+    this.id = id;
+    this.children = [];
+    this.parentElement = null;
+    this.dataset = {};
+    this.attributes = new Map();
+    this.style = {
+      _props: new Map(),
+      setProperty(k, v) { this._props.set(k, String(v)); },
+      getPropertyValue(k) { return this._props.get(k) || ''; },
+      width: '',
+      height: '',
+    };
+    this.classList = new FakeClassList(this);
+    this.listeners = new Map();
+    this._textContent = '';
+    this.value = '';
+    this.checked = false;
+    this.title = '';
+    this.open = false;
+    this.returnValue = '';
+    this.options = [];
+  }
+  get textContent() {
+    return this._textContent;
+  }
+  set textContent(v) {
+    this._textContent = v === null || v === undefined ? '' : String(v);
+  }
+  get className() {
+    return this.classList.toString();
+  }
+  set className(v) {
+    this.classList.setFromString(v);
+  }
+  get offsetWidth() {
+    return 100;
+  }
+  setAttribute(k, v) {
+    this.attributes.set(k, String(v));
+  }
+  getAttribute(k) {
+    return this.attributes.has(k) ? this.attributes.get(k) : null;
+  }
+  removeAttribute(k) {
+    this.attributes.delete(k);
+  }
+  replaceChildren(...nodes) {
+    this.children = [];
+    this.append(...nodes);
+  }
+  append(...nodes) {
+    for (const node of nodes) {
+      node.parentElement = this;
+      this.children.push(node);
+    }
+  }
+  addEventListener(type, fn) {
+    if (!this.listeners.has(type)) this.listeners.set(type, []);
+    this.listeners.get(type).push(fn);
+  }
+  dispatch(type, event = {}) {
+    const evt = {
+      type,
+      target: this,
+      preventDefault() { this.defaultPrevented = true; },
+      ...event,
+    };
+    for (const fn of this.listeners.get(type) || []) fn(evt);
+    return evt;
+  }
+  closest(selector) {
+    const cls = selector.startsWith('.') ? selector.slice(1) : null;
+    let cur = this;
+    while (cur) {
+      if (cls && cur.classList.contains(cls)) return cur;
+      cur = cur.parentElement;
+    }
+    return null;
+  }
+}
+
+function createHarness(initialStorage = {}) {
+  let nowMs = 1000;
+  let timerSeq = 1;
+  const timers = new Map();
+  let rafSeq = 1;
+  const rafs = new Map();
+  const storageMap = new Map(Object.entries(initialStorage));
+  const vibrated = [];
+  const audioTones = [];
+
+  const elementsById = new Map();
+  const addEl = (tag, id, init) => {
+    const el = new FakeElement(tag, id);
+    if (init) init(el);
+    if (id) elementsById.set(id, el);
+    return el;
+  };
+
+  const board = addEl('div', 'board');
+  const fixation = addEl('div', 'fixation');
+  const next = addEl('span', 'next');
+  const time = addEl('span', 'time');
+  const errors = addEl('span', 'errors');
+  const best = addEl('span', 'best');
+  const total = addEl('span', 'total');
+  const hud = addEl('section', '');
+  hud.className = 'hud';
+  const progressTrack = addEl('div', '');
+  progressTrack.className = 'progress-track';
+  const progressFill = addEl('div', 'progressFill');
+  const restart = addEl('button', 'restart');
+  const themeBtn = addEl('button', 'themeBtn');
+  const size = addEl('select', 'size', (el) => {
+    el.options = ['3', '4', '5', '6', '7'].map((v) => ({ value: v }));
+    el.value = '5';
+  });
+  const hard = addEl('input', 'hard', (el) => { el.checked = false; });
+  const showFix = addEl('input', 'showFix', (el) => { el.checked = true; });
+  const hideNext = addEl('input', 'hideNext', (el) => { el.checked = false; });
+  const sound = addEl('input', 'sound', (el) => { el.checked = true; });
+  const hint = addEl('p', 'hint');
+  const historySummary = addEl('summary', 'historySummary');
+  const historyList = addEl('ol', 'historyList');
+  const result = addEl('dialog', 'result', (el) => {
+    el.modalShowCount = 0;
+    el.showModal = () => {
+      el.open = true;
+      el.modalShowCount += 1;
+    };
+    el.close = (ret = '') => {
+      const wasOpen = el.open;
+      el.open = false;
+      el.returnValue = ret;
+      if (wasOpen) el.dispatch('close');
+    };
+  });
+  const rRating = addEl('div', 'rRating');
+  const rTime = addEl('span', 'rTime');
+  const rErrors = addEl('b', 'rErrors');
+  const rAccuracy = addEl('b', 'rAccuracy');
+  const rAvg = addEl('b', 'rAvg');
+  const rFast = addEl('b', 'rFast');
+  const rSlow = addEl('b', 'rSlow');
+  const rBestLine = addEl('li', 'rBestLine');
+  const rTotal = addEl('span', 'rTotal');
+  const rChart = addEl('div', 'rChart');
+
+  const docListeners = new Map();
+  const documentElement = new FakeElement('html');
+  const document = {
+    documentElement,
+    getElementById: (id) => elementsById.get(id) || null,
+    querySelector: (sel) => {
+      if (sel === '.hud') return hud;
+      if (sel === '.progress-track') return progressTrack;
+      return null;
+    },
+    createElement: (tag) => new FakeElement(tag),
+    addEventListener: (type, fn) => {
+      if (!docListeners.has(type)) docListeners.set(type, []);
+      docListeners.get(type).push(fn);
+    },
+    dispatch: (type, event = {}) => {
+      const evt = {
+        type,
+        target: documentElement,
+        preventDefault() { this.defaultPrevented = true; },
+        ...event,
+      };
+      for (const fn of docListeners.get(type) || []) fn(evt);
+      return evt;
+    },
+  };
+
+  class FakeAudioContext {
+    constructor() {
+      this.state = 'running';
+      this.currentTime = 0;
+      this.destination = {};
+    }
+    resume() { this.state = 'running'; }
+    createOscillator() {
+      const tone = { type: '', freq: 0 };
+      return {
+        set type(v) { tone.type = v; },
+        frequency: { setValueAtTime(f) { tone.freq = f; } },
+        connect() {},
+        start() { audioTones.push(tone); },
+        stop() {},
+      };
+    }
+    createGain() {
+      return {
+        gain: {
+          setValueAtTime() {},
+          exponentialRampToValueAtTime() {},
+        },
+        connect() {},
+      };
+    }
+  }
+
+  const localStorage = {
+    getItem: (k) => (storageMap.has(k) ? storageMap.get(k) : null),
+    setItem: (k, v) => { storageMap.set(k, String(v)); },
+  };
+
+  const sandbox = {
+    document,
+    localStorage,
+    performance: { now: () => nowMs },
+    navigator: { vibrate: (ms) => vibrated.push(ms) },
+    AudioContext: FakeAudioContext,
+    Date,
+    Math,
+    Number,
+    String,
+    Array,
+    JSON,
+    requestAnimationFrame: (fn) => {
+      const id = rafSeq++;
+      rafs.set(id, fn);
+      return id;
+    },
+    cancelAnimationFrame: (id) => { rafs.delete(id); },
+    setTimeout: (fn, ms) => {
+      const id = timerSeq++;
+      timers.set(id, { fn, at: nowMs + ms });
+      return id;
+    },
+    clearTimeout: (id) => { timers.delete(id); },
+  };
+  sandbox.window = sandbox;
+  sandbox.self = sandbox;
+
+  const ctx = vm.createContext(sandbox);
+  vm.runInContext(logicSource, ctx);
+  vm.runInContext(gameSource, ctx);
+
+  function findCell(value) {
+    return board.children.find((c) => Number(c.dataset.value) === value);
+  }
+
+  function clickNumber(value, deltaMs = 0) {
+    nowMs += deltaMs;
+    const cell = findCell(value);
+    assert.ok(cell, `找不到數字 ${value} 的格子`);
+    return board.dispatch('pointerdown', {
+      target: cell,
+      pointerType: 'mouse',
+      button: 0,
+    });
+  }
+
+  function flushTimers(advanceMs = 300) {
+    nowMs += advanceMs;
+    for (const [id, t] of [...timers.entries()]) {
+      if (t.at <= nowMs) {
+        timers.delete(id);
+        t.fn();
+      }
+    }
+  }
+
+  return {
+    el: {
+      board, fixation, next, time, errors, best, total, hud,
+      progressTrack, progressFill, restart, themeBtn, size, hard,
+      showFix, hideNext, sound, hint, historySummary, historyList,
+      result, rRating, rTime, rErrors, rAccuracy, rAvg, rFast, rSlow,
+      rBestLine, rTotal, rChart,
+    },
+    document,
+    storageMap,
+    vibrated,
+    audioTones,
+    findCell,
+    clickNumber,
+    flushTimers,
+  };
+}
+
+test('初始化建立 5x5 盤面，開局前點錯不計錯誤並給出提示', () => {
+  const h = createHarness();
+  assert.equal(h.el.board.children.length, 25);
+  assert.equal(h.el.next.textContent, '1');
+  assert.equal(h.el.best.textContent, '--');
+  assert.equal(h.el.progressFill.style.width, '0%');
+
+  h.clickNumber(9, 100);
+  assert.equal(h.el.errors.textContent, '0');
+  assert.equal(h.el.next.textContent, '1');
+  assert.match(h.el.hint.textContent, /1/);
+});
+
+test('完整遊玩 1 到 25（含中途誤點）正確結算、存歷史與畫分布圖', () => {
+  const h = createHarness();
+
+  // 點 1 開始
+  h.clickNumber(1, 0);
+  assert.equal(h.el.next.textContent, '2');
+  assert.ok(h.findCell(1).classList.contains('done'));
+
+  // 中途點錯一次
+  h.clickNumber(10, 300);
+  assert.equal(h.el.errors.textContent, '1');
+  assert.deepEqual(h.vibrated, [40]);
+  assert.ok(h.findCell(10).classList.contains('flash-bad'));
+  assert.equal(h.el.next.textContent, '2');
+
+  // 依序點完 2..25
+  for (let n = 2; n <= 25; n++) {
+    h.clickNumber(n, n === 14 ? 2000 : 400);
+  }
+
+  assert.equal(h.el.next.textContent, '✓');
+  assert.equal(h.el.progressFill.style.width, '100%');
+  assert.match(h.el.best.textContent, /s$/);
+  assert.equal(h.el.rErrors.textContent, '1');
+  assert.equal(h.el.rAccuracy.textContent, `${((25 / 26) * 100).toFixed(1)}%`);
+  assert.match(h.el.rSlow.textContent, /^14（/);
+  assert.equal(h.el.rChart.children.length, 24);
+  assert.match(h.el.rRating.textContent, /[SABCD] 級/);
+  assert.equal(h.el.historyList.children.length, 1);
+  assert.match(h.el.historySummary.textContent, /近 1 局平均/);
+  assert.ok(h.audioTones.length >= 25);
+
+  // 250ms 後開啟結算彈窗
+  assert.equal(h.el.result.open, false);
+  h.flushTimers(260);
+  assert.equal(h.el.result.open, true);
+  assert.equal(h.el.result.modalShowCount, 1);
+
+  // 關閉檢視不會清空盤面；再玩一次會開新局
+  h.el.result.close('close');
+  assert.equal(h.el.next.textContent, '✓');
+  h.el.result.open = true;
+  h.el.result.close('again');
+  assert.equal(h.el.next.textContent, '1');
+  assert.equal(h.el.progressFill.style.width, '0%');
+});
+
+test('剛完賽 250ms 內立刻按重新開始，舊的結算彈窗不會誤跳出', () => {
+  const h = createHarness();
+  h.el.size.value = '3';
+  h.el.size.dispatch('change');
+
+  for (let n = 1; n <= 9; n++) h.clickNumber(n, 200);
+  assert.equal(h.el.result.open, false);
+
+  // 立即按重新開始
+  h.el.restart.dispatch('click');
+  assert.equal(h.el.next.textContent, '1');
+
+  // 經過 300ms 仍不應跳出舊的結算彈窗
+  h.flushTimers(300);
+  assert.equal(h.el.result.open, false);
+  assert.equal(h.el.result.modalShowCount, 0);
+});
+
+test('設定切換、主題循環與重載持久化，以及 R 鍵快速重開', () => {
+  const h = createHarness();
+
+  // 切換困難模式與隱藏下一個
+  h.el.hard.checked = true;
+  h.el.hard.dispatch('change');
+  assert.ok(h.el.board.classList.contains('hard'));
+
+  h.el.hideNext.checked = true;
+  h.el.hideNext.dispatch('change');
+  assert.ok(h.el.hud.classList.contains('hide-next'));
+  assert.ok(h.el.progressTrack.classList.contains('hidden'));
+
+  // 切換主題：system -> light -> dark
+  h.el.themeBtn.dispatch('click');
+  assert.equal(h.document.documentElement.getAttribute('data-theme'), 'light');
+  h.el.themeBtn.dispatch('click');
+  assert.equal(h.document.documentElement.getAttribute('data-theme'), 'dark');
+
+  // 開始一局並用 R 鍵重開
+  h.clickNumber(1, 0);
+  assert.equal(h.el.next.textContent, '2');
+  h.document.dispatch('keydown', { key: 'r' });
+  assert.equal(h.el.next.textContent, '1');
+
+  // 在 input 上按 R 不會誤觸重開
+  h.clickNumber(1, 0);
+  h.document.dispatch('keydown', { key: 'r', target: h.el.size });
+  assert.equal(h.el.next.textContent, '2');
+
+  // 以同一份 localStorage 重新載入，確認設定保留
+  const saved = Object.fromEntries(h.storageMap.entries());
+  const h2 = createHarness(saved);
+  assert.equal(h2.el.hard.checked, true);
+  assert.equal(h2.el.hideNext.checked, true);
+  assert.equal(h2.document.documentElement.getAttribute('data-theme'), 'dark');
+  assert.equal(h2.el.themeBtn.textContent, '主題：深色');
+});
