@@ -16,10 +16,7 @@
     progressTrack: document.querySelector('.progress-track'),
     progressFill: $('progressFill'),
     restart: $('restart'),
-    themeBtn: $('themeBtn'),
     size: $('size'),
-    hard: $('hard'),
-    hideNext: $('hideNext'),
     sound: $('sound'),
     hint: $('hint'),
     historySummary: $('historySummary'),
@@ -38,9 +35,6 @@
   };
 
   const SETTINGS_KEY = 'schulte.settings';
-  const THEMES = ['system', 'light', 'dark'];
-  const THEME_LABELS = { system: '主題：自動', light: '主題：淺色', dark: '主題：深色' };
-  let theme = 'system';
   let state = null;
   let rafId = 0;
   let resultTimerId = 0;
@@ -51,9 +45,9 @@
   let fxOrder = 0;
 
   // ---------- 音效回饋（遊戲式點擊節奏音，Web Audio API） ----------
-  // 設計：每一下都是短促清脆的「喀」聲（不是會一路往上爬的旋律音），
-  // 每完成一個階段（邊長格數，5×5 為第 5、10、15、20 格）播放升級提示音，並把點擊音色往上提一小階。
-  // 若頁面有載入 sfx-data.js（window.SchulteSfx，真實音檔 base64），會優先用真實音檔；否則用下方合成音。
+  // 設計：每一下都是短促、有音高的「咚」聲（不是會一路往上爬的旋律音），
+  // 每完成一個階段（邊長格數，5×5 為第 5、10、15、20 格）播放升級提示音，並把點擊音往上提一階。
+  // 預設由 sfx-data.js（window.SchulteSfx）提供 Kenney CC0 真實音檔；音檔未解碼完成或不支援時才用下方合成音。
   function ensureAudio() {
     if (!el.sound || !el.sound.checked) return null;
     try {
@@ -107,8 +101,8 @@
     }
   }
 
-  // ---- 合成音（無音檔時使用）：短促撥弦／木魚感，快速起音、快速衰減、沒有長尾音 ----
-  function playPluck(freq, durationSec, gainPeak, delaySec = 0, type = 'triangle') {
+  // ---- 合成音（音檔尚未解碼或無法解碼時的備援）：乾淨的正弦「咚」聲，柔和起音、快速衰減，不含雜訊 ----
+  function playPluck(freq, durationSec, gainPeak, delaySec = 0, type = 'sine') {
     const ctx = ensureAudio();
     if (!ctx) return;
     try {
@@ -116,11 +110,9 @@
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.type = type;
-      // 起音瞬間音高略高再落回目標音，聽起來是「敲擊」而不是「嗶」
-      osc.frequency.setValueAtTime(freq * 1.5, now);
-      osc.frequency.exponentialRampToValueAtTime(freq, now + 0.012);
+      osc.frequency.setValueAtTime(freq, now);
       gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.exponentialRampToValueAtTime(gainPeak, now + 0.002);
+      gain.gain.exponentialRampToValueAtTime(gainPeak, now + 0.005);
       gain.gain.exponentialRampToValueAtTime(0.0001, now + durationSec);
       osc.connect(gain);
       gain.connect(ctx.destination);
@@ -129,36 +121,8 @@
     } catch (_) { /* 瀏覽器限制或環境不支援時靜默忽略 */ }
   }
 
-  // 極短的雜訊「喀」聲，模擬按鍵的起音瞬間
-  let noiseBuf = null;
-  function playTick(gainPeak, delaySec = 0) {
-    const ctx = ensureAudio();
-    if (!ctx || typeof ctx.createBuffer !== 'function') return;
-    try {
-      if (!noiseBuf) {
-        const len = Math.floor(ctx.sampleRate * 0.03);
-        noiseBuf = ctx.createBuffer(1, len, ctx.sampleRate);
-        const ch = noiseBuf.getChannelData(0);
-        for (let i = 0; i < len; i++) ch[i] = (Math.random() * 2 - 1) * (1 - i / len);
-      }
-      const now = ctx.currentTime + delaySec;
-      const src = ctx.createBufferSource();
-      const filter = ctx.createBiquadFilter();
-      const gain = ctx.createGain();
-      src.buffer = noiseBuf;
-      filter.type = 'bandpass';
-      filter.frequency.value = 2400;
-      filter.Q.value = 0.8;
-      gain.gain.setValueAtTime(gainPeak, now);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.025);
-      src.connect(filter);
-      filter.connect(gain);
-      gain.connect(ctx.destination);
-      src.start(now);
-    } catch (_) { /* 不支援時只保留音高部分 */ }
-  }
-
-  // 階段音高：一個八度內的五聲音階（A4 → A5），階段多寡依盤面大小平均分配
+  // 階段音高：一個八度內的五聲音階，階段多寡依盤面大小平均分配
+  // 真實音檔以 playbackRate 套用同一組半音；合成備援從 A4 起算
   const STAGE_STEPS = [0, 2, 4, 7, 9, 12];
   const CLICK_BASE_HZ = 440;
   function stageSemitones(stage, size) {
@@ -172,8 +136,7 @@
     const semis = stageSemitones(stage, size);
     if (!playSample('tick', Math.pow(2, semis / 12), 0.6)) {
       const f = CLICK_BASE_HZ * Math.pow(2, semis / 12);
-      playTick(0.05);
-      playPluck(f, 0.05, 0.08);
+      playPluck(f, 0.12, 0.09);
     }
     if (milestone && !playSample('milestone', 1, 0.5)) {
       // 升級提示：新階段的音高接一個大三度，短促明亮的「叮叮」
@@ -188,13 +151,12 @@
       if (state) playClick(state.splits.length, state.size);
     } else if (kind === 'bad') {
       // 點錯：柔和的悶聲「噗」，短而不低沉
-      if (!playSample('bad', 1, 0.5)) playPluck(330, 0.06, 0.06, 0, 'sine');
+      if (!playSample('bad', 1.15, 0.45)) playPluck(330, 0.08, 0.06);
     } else if (kind === 'finish') {
       // 完賽：輕快的四音上行（C5 E5 G5 C6），每個音都短促，沒有長尾
-      if (!playSample('finish', 1, 0.6)) {
-        playTick(0.04);
+      if (!playSample('finish', 1, 0.5)) {
         [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
-          playPluck(f, i === 3 ? 0.22 : 0.08, 0.06, i * 0.07);
+          playPluck(f, i === 3 ? 0.25 : 0.1, 0.07, i * 0.07);
         });
       }
     }
@@ -215,7 +177,8 @@
     },
   };
 
-  const modeTag = () => (el.hard.checked ? 'hard' : 'normal');
+  // 已移除困難模式：固定沿用「一般」模式的紀錄 key，舊玩家的一般模式成績不會遺失
+  const modeTag = () => 'normal';
   const bestKey = () => `schulte.best.${state.size}.${modeTag()}`;
   const historyKey = () => `schulte.history.${state.size}.${modeTag()}`;
 
@@ -227,10 +190,9 @@
   function renderHistory() {
     if (!el.historySummary || !el.historyList || !state) return;
     const list = store.get(historyKey(), []);
-    const modeLabel = el.hard.checked ? '困難' : '一般';
     const avg = L.historyAverage(list);
     if (list.length === 0) {
-      el.historySummary.textContent = `近期紀錄（${state.size}×${state.size} ${modeLabel}・尚無成績）`;
+      el.historySummary.textContent = `近期紀錄（${state.size}×${state.size}・尚無成績）`;
       const empty = document.createElement('li');
       empty.className = 'history-empty';
       empty.textContent = '完成一局後會在這裡保留最近 10 次成績（僅存於本機）。';
@@ -239,7 +201,7 @@
     }
 
     el.historySummary.textContent =
-      `近期紀錄（${state.size}×${state.size} ${modeLabel}・近 ${list.length} 局平均 ${L.formatTime(avg)}s）`;
+      `近期紀錄（${state.size}×${state.size}・近 ${list.length} 局平均 ${L.formatTime(avg)}s）`;
 
     el.historyList.replaceChildren(
       ...list.map((item, idx) => {
@@ -512,31 +474,10 @@
   }
 
   // ---------- 設定 ----------
-  function applyTheme() {
-    if (theme === 'system') {
-      document.documentElement.removeAttribute('data-theme');
-    } else {
-      document.documentElement.setAttribute('data-theme', theme);
-    }
-    if (el.themeBtn) el.themeBtn.textContent = THEME_LABELS[theme] || THEME_LABELS.system;
-  }
-
-  function applyView() {
-    el.board.classList.toggle('hard', el.hard.checked);
-    el.hud.classList.toggle('hide-next', el.hideNext.checked);
-    if (el.progressTrack) {
-      el.progressTrack.classList.toggle('hidden', el.hideNext.checked);
-    }
-    applyTheme();
-  }
-
   function saveSettings() {
     store.set(SETTINGS_KEY, {
       size: el.size.value,
-      hard: el.hard.checked,
-      hideNext: el.hideNext.checked,
       sound: el.sound ? el.sound.checked : true,
-      theme,
     });
   }
 
@@ -544,10 +485,8 @@
     const s = store.get(SETTINGS_KEY, null);
     if (!s) return;
     if ([...el.size.options].some((o) => o.value === String(s.size))) el.size.value = String(s.size);
-    el.hard.checked = !!s.hard;
-    el.hideNext.checked = !!s.hideNext;
     if (el.sound) el.sound.checked = s.sound !== false;
-    if (THEMES.includes(s.theme)) theme = s.theme;
+    // 舊版的 hard / hideNext / theme 欄位已無對應功能，直接忽略
   }
 
   el.restart.addEventListener('click', (e) => {
@@ -562,13 +501,6 @@
   if (el.cover) {
     // e.detail === 0 代表由鍵盤（Enter / Space）觸發的 click
     el.cover.addEventListener('click', (e) => reveal(e && e.detail === 0));
-  }
-  if (el.themeBtn) {
-    el.themeBtn.addEventListener('click', () => {
-      theme = THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length];
-      saveSettings();
-      applyTheme();
-    });
   }
   el.result.addEventListener('close', () => {
     if (el.result.returnValue === 'again') newGame();
@@ -590,12 +522,8 @@
     newGame();
   });
   el.size.addEventListener('change', () => { saveSettings(); newGame(); });
-  // 換模式會影響成績公平性，所以重開一局
-  el.hard.addEventListener('change', () => { saveSettings(); applyView(); newGame(); });
-  el.hideNext.addEventListener('change', () => { saveSettings(); applyView(); });
   if (el.sound) el.sound.addEventListener('change', saveSettings);
 
   loadSettings();
-  applyView();
   newGame();
 })();
