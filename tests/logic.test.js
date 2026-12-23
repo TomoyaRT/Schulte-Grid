@@ -56,6 +56,27 @@ test('依序點完 1..25 會結束並計時與計算摘要', () => {
   assert.equal(summary.averageMs, summary.ms / 24);
 });
 
+test('start：按下開始立即計時，找 1 的時間計入成績與統計', () => {
+  const g = L.createGame(3);
+  assert.equal(L.start(g, 1000), true);
+  assert.equal(g.status, 'playing');
+  assert.equal(L.elapsed(g, 1600), 600, '還沒點 1 就已經在計時');
+  assert.equal(L.start(g, 2000), false, '已開始不可重設起點');
+  assert.equal(L.pick(g, 5, 1200).result, 'wrong', '開始後點錯算錯誤');
+  assert.equal(L.pick(g, 1, 1800).result, 'correct');
+  assert.equal(g.splits[0], 800, '數字 1 的耗時 = 從開始到點下 1');
+  let t = 1800;
+  for (let n = 2; n <= 9; n++) L.pick(g, n, (t += 100));
+  assert.equal(g.status, 'finished');
+  const s = L.summarize(g);
+  assert.equal(s.ms, 2600 - 1000);
+  assert.equal(s.splits.length, 9);
+  assert.equal(s.splits[0].number, 1);
+  assert.equal(s.slowest.number, 1);
+  assert.equal(s.averageMs, 1600 / 9);
+  assert.equal(L.start(g, 5000), false, '完成後不可再開始');
+});
+
 test('開始前點錯不算錯誤、也不開始計時', () => {
   const g = L.createGame(5);
   assert.equal(L.pick(g, 7, 0).result, 'ignored');

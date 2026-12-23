@@ -389,18 +389,48 @@ function createHarness(initialStorage = {}, extraGlobals = {}) {
   };
 }
 
-test('初始化建立 5x5 盤面，開局前點錯不計錯誤並給出提示', () => {
+test('初始化建立 5x5 盤面；遮罩中不計時，按下開始就立即計時', () => {
   const h = createHarness();
   assert.equal(h.el.board.children.length, 25);
   assert.equal(h.el.next.textContent, '1');
   assert.equal(h.el.best.textContent, '--');
   assert.equal(h.el.progressFill.style.width, '0%');
+  assert.match(h.el.hint.textContent, /1/, '開局前提示從 1 依序點');
 
+  // 遮罩中經過再久都不計時
+  h.flushTimers(5000);
+  h.runFrame();
+  assert.equal(h.el.time.textContent, '0.00');
+
+  // 按下開始：還沒點 1，計時就已經在跑
   h.reveal();
+  h.flushTimers(1500);
+  h.runFrame();
+  assert.equal(h.el.time.textContent, '1.50');
+
+  // 已經開始，點錯就算錯誤
   h.clickNumber(9, 100);
-  assert.equal(h.el.errors.textContent, '0');
+  assert.equal(h.el.errors.textContent, '1');
   assert.equal(h.el.next.textContent, '1');
-  assert.match(h.el.hint.textContent, /1/);
+
+  // 找 1 花的時間也算進成績
+  h.clickNumber(1, 400);
+  h.runFrame();
+  assert.equal(h.el.time.textContent, '2.00');
+  assert.equal(h.el.next.textContent, '2');
+});
+
+test('鍵盤（Space）開始也立即計時，R 重開後回到遮罩且計時歸零', () => {
+  const h = createHarness();
+  h.document.dispatch('keydown', { key: ' ' });
+  h.flushTimers(800);
+  h.runFrame();
+  assert.equal(h.el.time.textContent, '0.80');
+  h.document.dispatch('keydown', { key: 'r' });
+  assert.equal(h.el.time.textContent, '0.00');
+  h.flushTimers(800);
+  h.runFrame();
+  assert.equal(h.el.time.textContent, '0.00', '重開後未按開始不計時');
 });
 
 test('完整遊玩 1 到 25（含中途誤點）正確結算、存歷史與畫分布圖', () => {
@@ -430,7 +460,7 @@ test('完整遊玩 1 到 25（含中途誤點）正確結算、存歷史與畫�
   assert.equal(h.el.rErrors.textContent, '1');
   assert.equal(h.el.rAccuracy.textContent, `${((25 / 26) * 100).toFixed(1)}%`);
   assert.match(h.el.rSlow.textContent, /^14（/);
-  assert.equal(h.el.rChart.children.length, 24);
+  assert.equal(h.el.rChart.children.length, 25, '按下開始就計時，分布圖含數字 1（1 → 25）');
   assert.match(h.el.rRating.textContent, /[SABCD] 級/);
   assert.equal(h.el.historyList.children.length, 1);
   assert.match(h.el.historySummary.textContent, /近 1 局平均/);

@@ -46,13 +46,30 @@
       lastHitTime: null,
       errors: 0,
       splits: [], // 每個數字花費的毫秒數，splits[n-1] 對應數字 n
+      timedFromStart: false, // true：按下開始就計時，找數字 1 的時間也算進成績
     };
   }
 
   /**
+   * 按下「開始」立即開始計時（ready → playing）。之後點對 1 記錄的是找 1 花的時間，
+   * 開始後點錯任何格子都算錯誤。回傳是否成功開始。
+   */
+  function start(state, now) {
+    if (state.status !== 'ready') return false;
+    state.status = 'playing';
+    state.startTime = now;
+    state.lastHitTime = now;
+    state.timedFromStart = true;
+    return true;
+  }
+
+  /** 統計時第一個要算進去的 splits 索引：按開始就計時時含數字 1，否則數字 1 只是起點 */
+  const firstSplit = (state) => (state.timedFromStart ? 0 : 1);
+
+  /**
    * 處理一次點擊。會就地更新 state 並回傳結果：
    *   { result: 'correct' | 'wrong' | 'finished' | 'ignored', value }
-   * 規則：點下 1 才開始計時；遊戲未開始時點錯不算錯誤；完成後的點擊忽略。
+   * 規則：未呼叫 start 時點下 1 才開始計時；遊戲未開始時點錯不算錯誤；完成後的點擊忽略。
    */
   function pick(state, value, now) {
     if (state.status === 'finished') return { result: 'ignored', value };
@@ -93,10 +110,10 @@
     return Math.max(0, end - state.startTime);
   }
 
-  /** 找出卡最久的數字（不含起點 1） */
+  /** 找出卡最久的數字（數字 1 只是起點時不含 1） */
   function slowest(state) {
     let best = null;
-    for (let i = 1; i < state.splits.length; i++) {
+    for (let i = firstSplit(state); i < state.splits.length; i++) {
       if (best === null || state.splits[i] > best.ms) {
         best = { number: i + 1, ms: state.splits[i] };
       }
@@ -104,10 +121,10 @@
     return best;
   }
 
-  /** 找出最快的數字（不含起點 1） */
+  /** 找出最快的數字（數字 1 只是起點時不含 1） */
   function fastest(state) {
     let best = null;
-    for (let i = 1; i < state.splits.length; i++) {
+    for (let i = firstSplit(state); i < state.splits.length; i++) {
       if (best === null || state.splits[i] < best.ms) {
         best = { number: i + 1, ms: state.splits[i] };
       }
@@ -115,9 +132,9 @@
     return best;
   }
 
-  /** 平均每個切換耗時（毫秒，不含起點 1） */
+  /** 平均每個數字耗時（毫秒；數字 1 只是起點時不含 1） */
   function averageSplit(state) {
-    const count = state.splits.length - 1;
+    const count = state.splits.length - firstSplit(state);
     if (count <= 0) return 0;
     return elapsed(state, state.lastHitTime ?? state.startTime) / count;
   }
@@ -155,8 +172,8 @@
       slowest: slowest(state),
       fastest: fastest(state),
       rating: ratePerformance(state.size, ms),
-      splits: state.splits.slice(1).map((stepMs, idx) => ({
-        number: idx + 2,
+      splits: state.splits.slice(firstSplit(state)).map((stepMs, idx) => ({
+        number: idx + firstSplit(state) + 1,
         ms: stepMs,
       })),
     };
@@ -221,6 +238,7 @@
     shuffle,
     createBoard,
     createGame,
+    start,
     pick,
     elapsed,
     slowest,

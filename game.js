@@ -251,6 +251,10 @@
   function reveal(fromKeyboard) {
     if (!veiled || !state || state.status !== 'ready') return;
     ensureAudio(); // 在開局點擊手勢預熱音效，降低點下 1 時的冷啟動延遲
+    // 按下「開始」（點遮罩或 Space / Enter）就立即開始計時，找數字 1 的時間也算進成績
+    L.start(state, performance.now());
+    cancelAnimationFrame(rafId);
+    rafId = requestAnimationFrame(tick);
     setVeil(false);
     el.board.classList.add('reveal');
     clearTimeout(revealTimerId);
@@ -387,10 +391,7 @@
     setSpeed(tier);
     updateProgress();
 
-    if (wasReady) {
-      el.hint.textContent = '保持視線放鬆，用餘光找下一個數字。';
-      rafId = requestAnimationFrame(tick);
-    }
+    if (wasReady) rafId = requestAnimationFrame(tick); // 防禦：未經揭開就開局時，仍由點下 1 啟動計時
 
     if (result === 'finished') {
       cancelAnimationFrame(rafId);
