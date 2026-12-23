@@ -819,6 +819,27 @@ test('靜態檢核：HTML/CSS 無中央紅點殘留且所有 DOM ID 對應完整
   }
 });
 
+test('靜態檢核：標題改為「數字反應力」、副標依方格大小顯示「依序找出 1 → N」、移除舊說明文字', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  assert.match(html, /<title>數字反應力<\/title>/);
+  assert.match(html, /<h1>數字反應力<\/h1>/);
+  assert.match(html, /依序找出 1 → <span id="total">/);
+  assert.doesNotMatch(html, /舒爾特/);
+  assert.doesNotMatch(html + gameSource, /用餘光依序找出/);
+  assert.doesNotMatch(html + gameSource, /點下 1 開始計時，點到/);
+  assert.doesNotMatch(html + gameSource, /按 R 可快速重開/);
+
+  // 副標的結尾數字跟著使用者選的方格大小變動
+  const h = createHarness();
+  assert.equal(h.el.total.textContent, '25');
+  h.el.size.value = '3';
+  h.el.size.dispatch('change');
+  assert.equal(h.el.total.textContent, '9');
+  // 揭開後提示欄清空（CSS .hint:empty 不佔版面）
+  h.reveal();
+  assert.equal(h.el.hint.textContent, '');
+});
+
 test('靜態檢核：已移除困難模式、隱藏下一個與主題切換，統一深色主題', () => {
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   const css = fs.readFileSync(path.join(__dirname, '..', 'style.css'), 'utf8');

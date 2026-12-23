@@ -358,6 +358,7 @@ html, body {
 }
 
 .hint { text-align: center; color: var(--muted); font-size: .85rem; margin: 0; }
+.hint:empty { display: none; } /* 沒有提示時不佔版面 */
 
 .history {
   background: var(--card);

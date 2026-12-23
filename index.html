@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="color-scheme" content="dark" />
   <meta name="theme-color" content="#070b18" />
-  <title>舒爾特方格 Schulte Grid</title>
+  <title>數字反應力</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -13,8 +13,8 @@
     <header class="top">
       <div class="top-row">
         <div>
-          <h1>舒爾特方格</h1>
-          <p class="sub">用餘光依序找出 1 → <span id="total">25</span></p>
+          <h1>數字反應力</h1>
+          <p class="sub">依序找出 1 → <span id="total">25</span></p>
         </div>
       </div>
     </header>
@@ -43,7 +43,7 @@
     </div>
 
     <section class="board-wrap">
-      <div id="board" class="board" role="grid" aria-label="舒爾特方格盤面"></div>
+      <div id="board" class="board" role="grid" aria-label="數字反應力盤面"></div>
       <button id="cover" class="cover" type="button" aria-describedby="coverSub">
         <span class="cover-title">點擊開始</span>
         <span class="cover-sub" id="coverSub">數字位置已重新洗牌，揭開後從 1 依序點到最後</span>
@@ -65,7 +65,7 @@
       <label class="opt"><input type="checkbox" id="sound" checked /> 音效回饋</label>
     </section>
 
-    <p class="hint" id="hint" role="status" aria-live="polite">點擊盤面揭開數字，點下 1 開始計時，點到最後一個停止（按 R 可快速重開）。</p>
+    <p class="hint" id="hint" role="status" aria-live="polite"></p>
 
     <details id="historyPanel" class="history">
       <summary id="historySummary">近期紀錄（尚無成績）</summary>

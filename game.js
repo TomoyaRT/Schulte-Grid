@@ -1,4 +1,4 @@
-/* 舒爾特方格 UI 層：負責 DOM、事件、計時顯示與最佳成績 */
+/* 數字反應力 UI 層：負責 DOM、事件、計時顯示與最佳成績 */
 (function () {
   'use strict';
   const L = window.SchulteLogic;
@@ -258,7 +258,7 @@
       revealTimerId = 0;
       el.board.classList.remove('reveal');
     }, 600);
-    el.hint.textContent = `點下 1 開始計時，點到 ${state.total} 停止（按 R 可快速重開）。`;
+    el.hint.textContent = '';
     // 鍵盤揭開時把焦點交給盤面，讓鍵盤玩家能直接 Tab / Enter 作答
     if (fromKeyboard) {
       const first = el.board.children[0];

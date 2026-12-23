@@ -1,5 +1,5 @@
 /*
- * 舒爾特方格核心邏輯（純函式，不碰 DOM）
+ * 數字反應力核心邏輯（純函式，不碰 DOM）
  * 瀏覽器中掛在 window.SchulteLogic；Node 中用 require 載入以便測試。
  */
 (function (root, factory) {
