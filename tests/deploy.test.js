@@ -14,6 +14,9 @@ test('Pages 工作流程只複製指定的 5 個檔案', () => {
   assert.ok(m, '找不到 cp ... _site/ 指令');
   assert.deepEqual(m[1].trim().split(/\s+/).sort(), SITE_FILES.slice().sort());
   assert.match(wf, /path: _site/);
+  assert.match(wf, /cancel-in-progress:\s*false/);
+  assert.match(wf, /pages:\s*write/);
+  assert.match(wf, /id-token:\s*write/);
 });
 
 test('發佈檔案都存在，且 index.html 引用的本地資源都在清單內', () => {
