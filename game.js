@@ -45,8 +45,8 @@
   let fxOrder = 0;
 
   // ---------- 音效回饋（遊戲式點擊節奏音，Web Audio API） ----------
-  // 設計：每一下都是短促、有音高的「咚」聲（不是會一路往上爬的旋律音），
-  // 每完成一個階段（邊長格數，5×5 為第 5、10、15、20 格）播放升級提示音，並把點擊音往上提一階。
+  // 設計：每一下都是短促、有音高的點擊聲；整局分成前段／中段／收尾段（L.soundZone），
+  // 每段換一種點擊音（同一段內完全相同，聽起來是穩定節奏），聽聲音就知道進度，不在固定格數插播提示音。
   // 預設由 sfx-data.js（window.SchulteSfx）提供 Kenney CC0 真實音檔；音檔未解碼完成或不支援時才用下方合成音。
   function ensureAudio() {
     if (!el.sound || !el.sound.checked) return null;
@@ -64,12 +64,18 @@
     }
   }
 
-  // ---- 真實音檔（選用）：window.SchulteSfx = { tick, milestone, bad, finish }，值為 base64 音檔 ----
+  // 三個區段的點擊音：前段柔和的「咚」（drop_003）→ 中段溫潤的玻璃輕敲「嗒」（glass_003）→ 收尾段清亮的玻璃「鈴」（glass_002）
+  // 合成備援用同一和弦的根音、五度、八度（A4 → E5 → A5），整局音高在一個八度內
+  const ZONE_SAMPLES = ['tick', 'tickMid', 'tickLast'];
+  const ZONE_GAIN = [0.6, 0.6, 0.5];
+  const ZONE_HZ = [440, 659.26, 880];
+
+  // ---- 真實音檔（選用）：window.SchulteSfx = { tick, tickMid, tickLast, bad, finish }，值為 base64 音檔 ----
   const samples = {};
   function loadSamples(ctx) {
     const data = window.SchulteSfx;
     if (!data || typeof ctx.decodeAudioData !== 'function' || typeof window.atob !== 'function') return;
-    for (const name of ['tick', 'milestone', 'bad', 'finish']) {
+    for (const name of ZONE_SAMPLES.concat(['bad', 'finish'])) {
       if (typeof data[name] !== 'string' || data[name].length === 0) continue;
       try {
         const bin = window.atob(data[name]);
@@ -121,28 +127,10 @@
     } catch (_) { /* 瀏覽器限制或環境不支援時靜默忽略 */ }
   }
 
-  // 階段音高：一個八度內的五聲音階，階段多寡依盤面大小平均分配
-  // 真實音檔以 playbackRate 套用同一組半音；合成備援從 A4 起算
-  const STAGE_STEPS = [0, 2, 4, 7, 9, 12];
-  const CLICK_BASE_HZ = 440;
-  function stageSemitones(stage, size) {
-    const last = Math.max(1, size - 1);
-    const idx = Math.round((Math.min(stage, last) / last) * (STAGE_STEPS.length - 1));
-    return STAGE_STEPS[idx];
-  }
-
   function playClick(completed, size) {
-    const { stage, milestone } = L.rhythmStage(completed, size);
-    const semis = stageSemitones(stage, size);
-    if (!playSample('tick', Math.pow(2, semis / 12), 0.6)) {
-      const f = CLICK_BASE_HZ * Math.pow(2, semis / 12);
-      playPluck(f, 0.12, 0.09);
-    }
-    if (milestone && !playSample('milestone', 1, 0.5)) {
-      // 升級提示：新階段的音高接一個大三度，短促明亮的「叮叮」
-      const f = CLICK_BASE_HZ * Math.pow(2, semis / 12);
-      playPluck(f, 0.09, 0.05, 0.05, 'sine');
-      playPluck(f * 1.26, 0.12, 0.05, 0.1, 'sine');
+    const zone = L.soundZone(completed, size);
+    if (!playSample(ZONE_SAMPLES[zone], 1, ZONE_GAIN[zone])) {
+      playPluck(ZONE_HZ[zone], 0.12, 0.09);
     }
   }
 
