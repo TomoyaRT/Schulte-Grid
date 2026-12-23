@@ -4,9 +4,9 @@
 
 | 遊戲中用途 | 原始檔案 | 素材包 | 來源連結 | 授權 | 作者 |
 | --- | --- | --- | --- | --- | --- |
-| 前段點擊音（`tick`，5×5 第 1–10 格） | `drop_003.ogg` | Interface Sounds 1.0 | https://kenney.nl/assets/interface-sounds | CC0 1.0 | Kenney (www.kenney.nl) |
-| 中段點擊音（`tickMid`，5×5 第 11–20 格） | `glass_003.ogg` | Interface Sounds 1.0 | https://kenney.nl/assets/interface-sounds | CC0 1.0 | Kenney (www.kenney.nl) |
-| 收尾段點擊音（`tickLast`，最後「邊長」格，5×5 第 21–25 格） | `glass_002.ogg` | Interface Sounds 1.0 | https://kenney.nl/assets/interface-sounds | CC0 1.0 | Kenney (www.kenney.nl) |
+| 舊版前段點擊音（`tick`，目前遊戲未播放，仍內嵌於 sfx-data.js） | `drop_003.ogg` | Interface Sounds 1.0 | https://kenney.nl/assets/interface-sounds | CC0 1.0 | Kenney (www.kenney.nl) |
+| 舊版中段點擊音（`tickMid`，目前遊戲未播放，仍內嵌於 sfx-data.js） | `glass_003.ogg` | Interface Sounds 1.0 | https://kenney.nl/assets/interface-sounds | CC0 1.0 | Kenney (www.kenney.nl) |
+| 成功點擊音（`tickLast`，所有尺寸的每一次成功點擊） | `glass_002.ogg` | Interface Sounds 1.0 | https://kenney.nl/assets/interface-sounds | CC0 1.0 | Kenney (www.kenney.nl) |
 | 點錯提示（`bad`） | `bong_001.ogg` | Interface Sounds 1.0 | https://kenney.nl/assets/interface-sounds | CC0 1.0 | Kenney (www.kenney.nl) |
 | 完賽音（`finish`） | `confirmation_004.ogg` | Interface Sounds 1.0 | https://kenney.nl/assets/interface-sounds | CC0 1.0 | Kenney (www.kenney.nl) |
 

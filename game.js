@@ -45,8 +45,8 @@
   let fxOrder = 0;
 
   // ---------- 音效回饋（遊戲式點擊節奏音，Web Audio API） ----------
-  // 設計：每一下都是短促、有音高的點擊聲；整局分成前段／中段／收尾段（L.soundZone），
-  // 每段換一種點擊音（同一段內完全相同，聽起來是穩定節奏），聽聲音就知道進度，不在固定格數插播提示音。
+  // 設計：每一下都是短促、有音高的點擊聲；所有成功點擊統一使用收尾段的玻璃「鈴」（tickLast），
+  // 整局完全相同（穩定節奏），不在固定格數插播提示音。L.soundZone 仍保留於 logic.js 供日後分段使用。
   // 預設由 sfx-data.js（window.SchulteSfx）提供 Kenney CC0 真實音檔；音檔未解碼完成或不支援時才用下方合成音。
   function ensureAudio() {
     if (!el.sound || !el.sound.checked) return null;
@@ -127,16 +127,17 @@
     } catch (_) { /* 瀏覽器限制或環境不支援時靜默忽略 */ }
   }
 
-  function playClick(completed, size) {
-    const zone = L.soundZone(completed, size);
-    if (!playSample(ZONE_SAMPLES[zone], 1, ZONE_GAIN[zone])) {
-      playPluck(ZONE_HZ[zone], 0.12, 0.09);
+  // 每一下成功點擊都用收尾段的清亮玻璃「鈴」（tickLast / glass_002），整局同一種點擊音
+  const CLICK_ZONE = 2;
+  function playClick() {
+    if (!playSample(ZONE_SAMPLES[CLICK_ZONE], 1, ZONE_GAIN[CLICK_ZONE])) {
+      playPluck(ZONE_HZ[CLICK_ZONE], 0.12, 0.09);
     }
   }
 
   function playFeedback(kind) {
     if (kind === 'ok') {
-      if (state) playClick(state.splits.length, state.size);
+      if (state) playClick();
     } else if (kind === 'bad') {
       // 點錯：柔和的悶聲「噗」，短而不低沉
       if (!playSample('bad', 1.15, 0.45)) playPluck(330, 0.08, 0.06);
