@@ -494,7 +494,7 @@ test('剛完賽 250ms 內立刻按重新開始，舊的結算彈窗不會誤跳�
 // 一次點擊產生的有音高聲部（合成音的振盪器聲部）
 const pitched = (tones) => tones.filter((t) => t.type !== 'noise' && t.type !== 'sample');
 
-test('5x5 點擊音分三段：前段 1–10、中段 11–20、收尾 21–25 各一種音，不插播提示音、音域不刺耳', () => {
+test('5x5 所有成功點擊（1–24）都用收尾段同一種點擊音，不插播提示音、音域不刺耳', () => {
   const h = createHarness();
   h.reveal();
   const perPick = [];
@@ -511,18 +511,10 @@ test('5x5 點擊音分三段：前段 1–10、中段 11–20、收尾 21–25 �
   });
 
   const clickFreq = perPick.map((tones) => pitched(tones)[0].freq);
-  const zoneOf = (n) => (n <= 10 ? 0 : n <= 20 ? 1 : 2);
-  for (let n = 2; n <= 24; n++) {
-    const prev = clickFreq[n - 2];
-    const cur = clickFreq[n - 1];
-    if (zoneOf(n) === zoneOf(n - 1)) assert.equal(cur, prev, `第 ${n} 格與前一格同區段，點擊音應相同`);
-    else assert.ok(cur > prev, `第 ${n} 格進入新區段，應換成更明亮的點擊音`);
-  }
-  assert.equal(new Set(clickFreq).size, 3, '整局只有三種點擊音');
+  assert.deepEqual([...new Set(clickFreq)], [880], '1–24 格全部使用收尾段的點擊音（合成備援 880 Hz）');
 
-  // 整局音高變化不超過一個八度，且全部壓在 1.2kHz 以下
+  // 點擊音壓在 1.2kHz 以下，不尖銳刺耳
   assert.ok(Math.max(...clickFreq) <= 1200, '點擊音不應尖銳刺耳');
-  assert.ok(clickFreq[23] / clickFreq[0] <= 2.0001, '點擊音高變化應在一個八度內');
 
   // 完賽：輕快上行，最高音仍不超過 1.2kHz，且高於最後一階點擊音
   const beforeFinish = h.audioTones.length;
@@ -543,7 +535,7 @@ test('5x5 點擊音分三段：前段 1–10、中段 11–20、收尾 21–25 �
   assert.ok(badTones[0].freq >= 250, '錯誤音不應過度低沉');
 });
 
-test('有載入真實音檔（window.SchulteSfx）時改播音檔，前段／中段／收尾段各用一個音檔', () => {
+test('有載入真實音檔（window.SchulteSfx）時改播音檔，所有成功點擊都用收尾段音檔 tickLast', () => {
   const b64 = (n) => Buffer.alloc(n, 1).toString('base64');
   // 用不同長度區分各音檔
   const h = createHarness({}, {
@@ -565,8 +557,8 @@ test('有載入真實音檔（window.SchulteSfx）時改播音檔，前段／中
     assert.equal(tones.length, 1);
     assert.equal(tones[0].rate, 1);
   });
-  // 3×3：1–3 前段、4–6 中段、7–8（收尾段）
-  assert.deepEqual(perPick.map((t) => t[0].sampleBytes), [10, 10, 10, 15, 15, 15, 18, 18]);
+  // 3×3：1–8 全部播 tickLast（18 bytes），不再播 tick / tickMid
+  assert.deepEqual(perPick.map((t) => t[0].sampleBytes), [18, 18, 18, 18, 18, 18, 18, 18]);
   assert.ok(!perPick.flat().some((t) => t.sampleBytes === 20), '不再播放舊的升級提示音');
 
   const beforeFinish = h.audioTones.length;
@@ -724,7 +716,7 @@ test('點擊越快回饋越強：慢速維持原樣，連續快點升到極速�
   assert.equal(h.el.board.dataset.speed, '0');
 });
 
-test('小尺寸 3x3 每 3 格一區段、完賽銜接正確，且靜音時不建立音效環境也不發聲', () => {
+test('小尺寸 3x3 每格同一種點擊音、完賽銜接正確，且靜音時不建立音效環境也不發聲', () => {
   const h = createHarness();
   h.el.size.value = '3';
   h.el.size.dispatch('change');
@@ -738,11 +730,8 @@ test('小尺寸 3x3 每 3 格一區段、完賽銜接正確，且靜音時不建
     perPick.push(pitched(h.audioTones.slice(before)));
   }
   const clickFreq = perPick.map((tones) => tones[0].freq);
-  assert.equal(clickFreq[0], clickFreq[1]);
-  assert.equal(clickFreq[1], clickFreq[2], '1–3 同為前段');
-  assert.ok(clickFreq[3] > clickFreq[2] && clickFreq[6] > clickFreq[5], '第 4、7 格換到下一區段');
+  assert.deepEqual([...new Set(clickFreq)], [880], '3x3 的 1–8 格都用收尾段的點擊音');
   assert.ok(perPick.every((tones) => tones.length === 1), '每格只有一個點擊聲，不插播提示音');
-  assert.ok(Math.abs(clickFreq[7] / clickFreq[0] - 2) < 1e-9, '3x3 最後一階剛好高一個八度');
 
   const beforeFinish = h.audioTones.length;
   h.clickNumber(9, 400);
